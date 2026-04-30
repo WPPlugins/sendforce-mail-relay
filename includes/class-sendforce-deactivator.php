@@ -23,5 +23,6 @@ class SendForce_Deactivator {
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'sendforce_process_queue' );
 		wp_clear_scheduled_hook( 'sendforce_cleanup_logs' );
+		wp_clear_scheduled_hook( 'sendforce_send_daily_summary' );
 	}
 }
