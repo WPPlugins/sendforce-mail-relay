@@ -664,6 +664,13 @@
 			} else {
 				$fallback.find( 'option[value="' + conn.id + '"]' ).text( conn.label || conn.provider_label );
 			}
+
+			// Tell the custom-select component to rebuild these two so the
+			// new option appears in the styled UI instead of just the hidden
+			// native select.
+			$default.add( $fallback ).each( function () {
+				this.dispatchEvent( new Event( 'sendforce:rebuild' ) );
+			} );
 		}
 
 		// Simple HTML-escape helper.

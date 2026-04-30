@@ -3,7 +3,7 @@
  * Plugin Name: SendForce Mail SMTP Relay — Free WP SMTP & Email API Plugin for Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail & Gmail
  * Plugin URI:  https://wordpress.org/plugins/sendforce-mail-relay/
  * Description: Free WordPress SMTP & email-API plugin with built-in support for Amazon SES, SendGrid, Mailgun, Brevo, Postmark, SparkPost, Zoho ZeptoMail, Gmail API, Microsoft 365, SMTP2GO, SMTP.com, Elastic Email, SocketLabs, Moosend, SendLayer, Mailjet, MailerSend, Mandrill and Resend. Includes email log, queue with retry, failure alerts, multiple connections with fallback, and live API debug capture.
- * Version:     1.0.9
+ * Version:     1.0.10
  * Author:      Shipon Karmakar
  * Author URI:  https://profiles.wordpress.org/shiponkarmakar/
  * License:     GPL v2 or later
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Plugin constants.
  */
-define( 'SENDFORCE_VERSION', '1.0.9' );
+define( 'SENDFORCE_VERSION', '1.0.10' );
 define( 'SENDFORCE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SENDFORCE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'SENDFORCE_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );

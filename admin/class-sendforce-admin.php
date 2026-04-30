@@ -395,6 +395,21 @@ class SendForce_Admin {
 			SENDFORCE_VERSION
 		);
 
+		wp_enqueue_style(
+			'sendforce-custom-select',
+			SENDFORCE_PLUGIN_URL . 'assets/css/custom-select.css',
+			array( 'sendforce-admin' ),
+			SENDFORCE_VERSION
+		);
+
+		wp_enqueue_script(
+			'sendforce-custom-select',
+			SENDFORCE_PLUGIN_URL . 'assets/js/custom-select.js',
+			array(),
+			SENDFORCE_VERSION,
+			true
+		);
+
 		wp_enqueue_script(
 			'chartjs',
 			SENDFORCE_PLUGIN_URL . 'assets/js/chart.umd.min.js',
@@ -529,8 +544,15 @@ class SendForce_Admin {
 		$sanitized['default_connection']  = sanitize_text_field( $input['default_connection'] ?? '' );
 		$sanitized['fallback_connection'] = sanitize_text_field( $input['fallback_connection'] ?? '' );
 
-		// Global sender overrides.
-		$sanitized['from_email'] = sanitize_email( $input['from_email'] ?? '' );
+		// Global sender overrides. Reject malformed emails so we never store
+		// a half-truncated value that wp_mail will silently fail on.
+		$from_email = sanitize_email( $input['from_email'] ?? '' );
+		if ( '' !== $from_email && ! is_email( $from_email ) ) {
+			add_settings_error( 'sendforce_settings', 'invalid_from_email', __( 'The "From Email" address is not a valid email; the previous value was kept.', 'sendforce-mail-relay' ), 'error' );
+			$existing = get_option( 'sendforce_settings', array() );
+			$from_email = $existing['from_email'] ?? '';
+		}
+		$sanitized['from_email'] = $from_email;
 		$sanitized['from_name']  = sanitize_text_field( $input['from_name'] ?? '' );
 
 		// Logging.
@@ -542,9 +564,11 @@ class SendForce_Admin {
 		$sanitized['simulation_mode'] = ! empty( $input['simulation_mode'] );
 		$sanitized['multipart_text']  = ! empty( $input['multipart_text'] );
 
-		// Queue.
+		// Queue. Clamp ranges to match the form-level min/max so a copy-pasted
+		// or hand-crafted POST cannot persist out-of-bounds values.
 		$sanitized['queue_enabled'] = ! empty( $input['queue_enabled'] );
-		$sanitized['batch_size']    = absint( $input['batch_size'] ?? 50 );
+		$sanitized['batch_size']    = max( 1, min( 500, absint( $input['batch_size'] ?? 50 ) ) );
+		$sanitized['max_attempts']  = max( 1, min( 10, absint( $input['max_attempts'] ?? 3 ) ) );
 
 		// Developer debugging.
 		$sanitized['developer_debug'] = ! empty( $input['developer_debug'] );

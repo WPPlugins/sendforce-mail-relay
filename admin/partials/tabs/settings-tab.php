@@ -553,6 +553,24 @@ $sendforce_connections = array_values(
 						<label class="sendforce-label" style="margin-top:10px;display:block;"><?php esc_html_e( 'Batch Size', 'sendforce-mail-relay' ); ?></label>
 						<input type="number" name="sendforce_settings[batch_size]" value="<?php echo esc_attr( $sendforce_settings['batch_size'] ?? 50 ); ?>" class="sendforce-input" min="1" max="500" />
 						<span class="sendforce-help"><?php esc_html_e( 'Emails per cron run.', 'sendforce-mail-relay' ); ?></span>
+
+						<label class="sendforce-label" style="margin-top:14px;display:block;"><?php esc_html_e( 'Max Retry Attempts', 'sendforce-mail-relay' ); ?></label>
+						<input type="number" name="sendforce_settings[max_attempts]" value="<?php echo esc_attr( $sendforce_settings['max_attempts'] ?? 3 ); ?>" class="sendforce-input" min="1" max="10" />
+						<span class="sendforce-help"><?php esc_html_e( 'How many times a failed email is retried before being marked failed.', 'sendforce-mail-relay' ); ?></span>
+					</div>
+
+					<hr class="sendforce-gs-divider">
+
+					<!-- Developer Debug -->
+					<div class="sendforce-gs-section">
+						<p class="sendforce-gs-section-title"><?php esc_html_e( 'Developer Debug', 'sendforce-mail-relay' ); ?></p>
+						<label class="sendforce-toggle-label">
+							<input type="checkbox" name="sendforce_settings[developer_debug]" value="1"
+								<?php checked( ! empty( $sendforce_settings['developer_debug'] ) ); ?> class="sendforce-toggle-input" />
+							<span class="sendforce-toggle"></span>
+							<span><?php esc_html_e( 'Mirror SMTP & API debug output to debug.log', 'sendforce-mail-relay' ); ?></span>
+						</label>
+						<span class="sendforce-help"><?php esc_html_e( 'Requires WP_DEBUG and WP_DEBUG_LOG to be enabled in wp-config.php. Secrets are redacted before writing.', 'sendforce-mail-relay' ); ?></span>
 					</div>
 
 					<!-- Log Email Body -->

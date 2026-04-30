@@ -521,19 +521,19 @@
 	border-radius: 8px;
 	background: #fff;
 	color: var(--sf-text);
-	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 	outline: none;
 }
 
 .sendforce-input:hover,
 .sendforce-select:hover {
-	border-color: #C1C7CD;
+	border-color: #94A3B8;
 }
 
 .sendforce-input:focus,
 .sendforce-select:focus {
-	border-color: #A2A9B0;
-	box-shadow: 0 0 0 1px #A2A9B0;
+	border-color: var(--sf-primary);
+	box-shadow: 0 0 0 3px rgba(29, 209, 161, 0.18);
 }
 
 .sendforce-input::placeholder {
@@ -541,16 +541,29 @@
 	font-weight: 400;
 }
 
-/* Select custom arrow */
+/* Select custom arrow — modern chevron, indigo focus state */
 .sendforce-select {
 	appearance: none;
 	-webkit-appearance: none;
 	padding-right: 38px;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%2394A3B8' d='M4.427 6.427l3.396 3.396a.25.25 0 00.354 0l3.396-3.396A.25.25 0 0011.396 6H4.604a.25.25 0 00-.177.427z'/%3E%3C/svg%3E");
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 	background-repeat: no-repeat;
 	background-position: right 12px center;
-	background-size: 16px;
+	background-size: 14px;
 	cursor: pointer;
+	font-weight: 500;
+}
+
+.sendforce-select:hover {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234F46E5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+}
+
+.sendforce-select:disabled,
+.sendforce-input:disabled {
+	background-color: #F1F5F9;
+	color: var(--sf-text-muted);
+	cursor: not-allowed;
+	opacity: 0.7;
 }
 
 /* Number inputs */
@@ -3292,12 +3305,12 @@
 	box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
 }
 
-/* Edit — neutral indigo on hover */
+/* Edit — brand teal on hover */
 .sendforce-action-btn-edit:hover,
 .sendforce-action-btn-edit:focus {
-	color: #4F46E5;
-	border-color: #C7D2FE;
-	background: #EEF2FF;
+	color: var(--sf-primary-hover);
+	border-color: #A7F0D9;
+	background: var(--sf-primary-light);
 }
 
 /* Delete — destructive red on hover */
