@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: smtp, email, mail, email log, mailer
 Requires at least: 5.9
 Tested up to: 6.9
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -301,6 +301,10 @@ We recommend adding a note to your site's privacy policy if you log email conten
 5. Email Queue management with retry statistics.
 
 == Changelog ==
+
+= 1.0.6 =
+* Shortened the WordPress admin sidebar label from "SendForce Mail Relay" to "SF Mail Relay" so it fits on a single line. The full plugin name is preserved everywhere else (page title, dashboard widget, alerts, email subjects).
+* Added sub-menu entries under SF Mail Relay — Dashboard, Settings, Email Log, Email Queue, Email Test, Alerts — so each tab is reachable directly from the sidebar fly-out.
 
 = 1.0.5 =
 * Removed an accidentally bundled macOS `.DS_Store` file from `assets/images/providers/`.

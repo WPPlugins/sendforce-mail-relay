@@ -54,6 +54,7 @@ class SendForce_Admin {
 	 */
 	public function init() {
 		add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
+		add_filter( 'submenu_file', array( $this, 'highlight_active_submenu' ), 10, 2 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_conflict_notice_assets' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
@@ -261,13 +262,70 @@ class SendForce_Admin {
 	public function add_admin_menu() {
 		add_menu_page(
 			__( 'SendForce Mail Relay', 'sendforce-mail-relay' ),
-			__( 'SendForce Mail Relay', 'sendforce-mail-relay' ),
+			__( 'SF Mail Relay', 'sendforce-mail-relay' ),
 			'manage_options',
 			'sendforce-mail-relay',
 			array( $this, 'render_dashboard' ),
 			'dashicons-email-alt',
 			80
 		);
+
+		// Sub-menu items — each opens the main page on a specific tab.
+		// All point to render_dashboard(); the tab is selected via ?tab= and
+		// validated against the whitelist in get_current_tab().
+		$submenus = array(
+			'dashboard'  => __( 'Dashboard', 'sendforce-mail-relay' ),
+			'settings'   => __( 'Settings', 'sendforce-mail-relay' ),
+			'email-log'  => __( 'Email Log', 'sendforce-mail-relay' ),
+			'queue'      => __( 'Email Queue', 'sendforce-mail-relay' ),
+			'email-test' => __( 'Email Test', 'sendforce-mail-relay' ),
+			'alerts'     => __( 'Alerts', 'sendforce-mail-relay' ),
+		);
+
+		foreach ( $submenus as $tab => $label ) {
+			add_submenu_page(
+				'sendforce-mail-relay',
+				$label,
+				$label,
+				'manage_options',
+				'sendforce-mail-relay' . ( 'dashboard' === $tab ? '' : '&tab=' . $tab ),
+				array( $this, 'render_dashboard' )
+			);
+		}
+
+		// Rename the auto-added first submenu (which mirrors the parent slug)
+		// from "SF Mail Relay" to "Dashboard" so the flyout reads cleanly.
+		// (Handled by registering 'dashboard' first above; WordPress overrides
+		// the auto-entry when the slug matches the parent.)
+	}
+
+	/**
+	 * Highlight the correct sidebar submenu based on the active ?tab= query.
+	 *
+	 * WordPress matches submenu active state by the `page` slug alone, so when
+	 * several submenus share the same parent page (with different ?tab= values)
+	 * only the first one ever gets the "current" highlight. This filter rewrites
+	 * the highlight target to the slug we registered for the current tab.
+	 *
+	 * @param string|null $submenu_file The current submenu slug WordPress chose.
+	 * @param string      $parent_file  The parent menu slug.
+	 * @return string|null
+	 */
+	public function highlight_active_submenu( $submenu_file, $parent_file ) {
+		// Only act on our own plugin page.
+		if ( ! isset( $_GET['page'] ) || 'sendforce-mail-relay' !== $_GET['page'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only nav-state check, no state mutation.
+			return $submenu_file;
+		}
+
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'dashboard'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only nav-state check.
+
+		if ( ! in_array( $tab, $this->tabs, true ) ) {
+			$tab = 'dashboard';
+		}
+
+		return 'dashboard' === $tab
+			? 'sendforce-mail-relay'
+			: 'sendforce-mail-relay&tab=' . $tab;
 	}
 
 	/**
