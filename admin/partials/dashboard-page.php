@@ -167,6 +167,12 @@ default:
 					<span class="sendforce-detail-label"><?php esc_html_e( 'Headers', 'sendforce-mail-relay' ); ?></span>
 					<pre class="sendforce-detail-value sendforce-pre" id="sendforce-log-headers"></pre>
 				</div>
+				<div class="sendforce-detail-row" id="sendforce-log-fallback-row" style="display:none;">
+					<span class="sendforce-detail-label"><?php esc_html_e( 'Delivery', 'sendforce-mail-relay' ); ?></span>
+					<span class="sendforce-detail-value">
+						<span class="sendforce-conn-badge sendforce-conn-badge-fallback"><?php esc_html_e( 'Recovered via fallback connection', 'sendforce-mail-relay' ); ?></span>
+					</span>
+				</div>
 				<div class="sendforce-detail-row" id="sendforce-log-error-row" style="display:none;">
 					<span class="sendforce-detail-label"><?php esc_html_e( 'Error', 'sendforce-mail-relay' ); ?></span>
 					<span class="sendforce-detail-value sendforce-text-danger" id="sendforce-log-error"></span>

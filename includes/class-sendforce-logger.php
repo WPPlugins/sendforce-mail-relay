@@ -116,10 +116,19 @@ class SendForce_Logger {
 			$attachments = is_array( $mail_data['attachments'] ) ? implode( ', ', $mail_data['attachments'] ) : $mail_data['attachments'];
 		}
 
-		// Optional debug payload forwarded by SendForce_Mailer::send_via_api().
+		// Optional debug payload forwarded by SendForce_Mailer::send_via_api()
+		// or attempt_fallback(). The fallback flag is embedded inside the same
+		// JSON blob so we don't need a schema change.
 		$debug_data = '';
+		$debug      = array();
 		if ( isset( $mail_data['_sendforce_debug'] ) && is_array( $mail_data['_sendforce_debug'] ) ) {
-			$debug_data = wp_json_encode( $mail_data['_sendforce_debug'] );
+			$debug = $mail_data['_sendforce_debug'];
+		}
+		if ( ! empty( $mail_data['_sendforce_fallback_used'] ) ) {
+			$debug['fallback_used'] = true;
+		}
+		if ( ! empty( $debug ) ) {
+			$debug_data = wp_json_encode( $debug );
 		}
 
 		$row = array(

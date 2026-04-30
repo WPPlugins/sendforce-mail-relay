@@ -1057,27 +1057,32 @@ class SendForce_Admin {
 		$log    = SendForce_Logger::get_log( $log_id );
 
 		if ( $log ) {
-			$debug_pretty = '';
+			$debug_pretty  = '';
+			$fallback_used = false;
 			if ( ! empty( $log->debug_data ) ) {
 				$decoded = json_decode( $log->debug_data, true );
-				$debug_pretty = is_array( $decoded )
-					? wp_json_encode( $decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES )
-					: (string) $log->debug_data;
+				if ( is_array( $decoded ) ) {
+					$fallback_used = ! empty( $decoded['fallback_used'] );
+					$debug_pretty  = wp_json_encode( $decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+				} else {
+					$debug_pretty = (string) $log->debug_data;
+				}
 			}
 
 			wp_send_json_success(
 				array(
-					'to'          => esc_html( $log->to_email ),
-					'subject'     => esc_html( $log->subject ),
-					'message'     => esc_html( $log->message ),
-					'headers'     => esc_html( $log->headers ),
-					'attachments' => esc_html( $log->attachments ),
-					'status'      => esc_html( $log->status ),
-					'error'       => esc_html( $log->error ),
-					'created_at'  => esc_html( $log->created_at ),
+					'to'            => esc_html( $log->to_email ),
+					'subject'       => esc_html( $log->subject ),
+					'message'       => esc_html( $log->message ),
+					'headers'       => esc_html( $log->headers ),
+					'attachments'   => esc_html( $log->attachments ),
+					'status'        => esc_html( $log->status ),
+					'error'         => esc_html( $log->error ),
+					'created_at'    => esc_html( $log->created_at ),
 					// Sent raw — the client renders this via .text() which encodes safely.
 					// Pre-escaping with esc_html() would convert quotes to &quot; and corrupt the JSON view.
-					'debug_data'  => $debug_pretty,
+					'debug_data'    => $debug_pretty,
+					'fallback_used' => (bool) $fallback_used,
 				)
 			);
 		} else {

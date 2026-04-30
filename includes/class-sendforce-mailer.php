@@ -25,6 +25,22 @@ class SendForce_Mailer {
 	private $settings;
 
 	/**
+	 * Resolved fallback connection settings (merged with global from_*), or
+	 * null when no fallback is configured / valid.
+	 *
+	 * @var array|null
+	 */
+	private $fallback_settings = null;
+
+	/**
+	 * Connection-config keys merged from a sendforce_connections row into the
+	 * working settings array.
+	 *
+	 * @var array
+	 */
+	private static $connection_keys = array( 'provider', 'connection_type', 'host', 'port', 'encryption', 'auth', 'username', 'password', 'api_key', 'ses_region', 'ses_access_key', 'mailgun_domain', 'mailgun_region', 'smtpcom_channel', 'socketlabs_server_id', 'outlook_tenant_id', 'outlook_client_id', 'gmail_client_id' );
+
+	/**
 	 * Initialize the mailer hooks.
 	 */
 	public function init() {
@@ -32,25 +48,14 @@ class SendForce_Mailer {
 
 		// Load the active connection from sendforce_connections and merge into settings.
 		$default_id = $this->settings['default_connection'] ?? '';
+		$this->settings = $this->merge_connection_into( $this->settings, $default_id );
 
-		if ( 'phpmail' === $default_id ) {
-			// PHP Mail mode — WordPress default mail(), no SMTP config needed.
-			$this->settings['provider'] = 'phpmail';
-		} elseif ( ! empty( $default_id ) ) {
-			$connections = get_option( 'sendforce_connections', array() );
-			foreach ( $connections as $conn ) {
-				if ( isset( $conn['id'] ) && $conn['id'] === $default_id ) {
-					$merge_keys = array( 'provider', 'connection_type', 'host', 'port', 'encryption', 'auth', 'username', 'password', 'api_key', 'ses_region', 'ses_access_key', 'mailgun_domain', 'mailgun_region', 'smtpcom_channel', 'socketlabs_server_id', 'outlook_tenant_id', 'outlook_client_id', 'gmail_client_id' );
-					foreach ( $merge_keys as $key ) {
-						if ( isset( $conn[ $key ] ) ) {
-							$this->settings[ $key ] = $conn[ $key ];
-						}
-					}
-					break;
-				}
-			}
+		// Resolve the fallback connection (if configured AND different from primary).
+		$fallback_id = $this->settings['fallback_connection'] ?? '';
+		if ( $fallback_id && $fallback_id !== $default_id ) {
+			$base = get_option( 'sendforce_settings', array() );
+			$this->fallback_settings = $this->merge_connection_into( $base, $fallback_id );
 		}
-		// If default_id is empty, fall back to sendforce_settings directly (legacy / backward compat).
 
 		// Email Simulation Mode — intercept before sending.
 		if ( ! empty( $this->settings['simulation_mode'] ) ) {
@@ -104,6 +109,45 @@ class SendForce_Mailer {
 		if ( ! empty( $this->settings['developer_debug'] ) ) {
 			add_action( 'phpmailer_init', array( $this, 'capture_smtp_debug' ), 9999 );
 		}
+
+		// Fallback connection: when the primary send fails, retry once via the
+		// fallback. Hooked at priority 5 so we run BEFORE the logger (priority
+		// 10) — that way the original failure is still logged for an audit
+		// trail, plus a second "sent (via fallback)" log entry on success.
+		if ( $this->fallback_settings ) {
+			add_action( 'wp_mail_failed', array( $this, 'attempt_fallback' ), 5 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+		}
+	}
+
+	/**
+	 * Take a base settings array and merge in the chosen connection's config
+	 * from sendforce_connections. Returns the merged array unchanged if no
+	 * matching connection is found, or pre-tagged for "phpmail" mode.
+	 *
+	 * @param array  $base       Base settings (sendforce_settings).
+	 * @param string $connection_id Connection id to merge in, or 'phpmail'.
+	 * @return array Merged settings array.
+	 */
+	private function merge_connection_into( $base, $connection_id ) {
+		if ( 'phpmail' === $connection_id ) {
+			$base['provider'] = 'phpmail';
+			return $base;
+		}
+		if ( empty( $connection_id ) ) {
+			return $base;
+		}
+		$connections = get_option( 'sendforce_connections', array() );
+		foreach ( $connections as $conn ) {
+			if ( isset( $conn['id'] ) && $conn['id'] === $connection_id ) {
+				foreach ( self::$connection_keys as $key ) {
+					if ( isset( $conn[ $key ] ) ) {
+						$base[ $key ] = $conn[ $key ];
+					}
+				}
+				return $base;
+			}
+		}
+		return $base;
 	}
 
 	/**
@@ -219,6 +263,216 @@ class SendForce_Mailer {
 		}
 
 		return $sent;
+	}
+
+	/**
+	 * When the primary connection's send fails, retry once via the configured
+	 * fallback connection. Hooked to wp_mail_failed at priority 5.
+	 *
+	 * The original failure log entry is kept (the logger runs at priority 10),
+	 * so users see a complete audit trail: one "failed" row for the primary
+	 * attempt and, if recovery succeeds, one "sent" row tagged
+	 * `_sendforce_fallback_used = true` for the fallback attempt.
+	 *
+	 * @param WP_Error $error Error fired by the primary mailer.
+	 */
+	public function attempt_fallback( $error ) {
+		// Re-entrancy guard: never allow a fallback attempt to itself trigger
+		// another fallback (would loop infinitely if both connections fail).
+		static $in_progress = false;
+		if ( $in_progress ) {
+			return;
+		}
+
+		if ( ! is_wp_error( $error ) || ! $this->fallback_settings ) {
+			return;
+		}
+
+		$atts = $error->get_error_data();
+		if ( ! is_array( $atts ) || empty( $atts['to'] ) ) {
+			return;
+		}
+
+		// Already a fallback attempt? Don't retry again.
+		if ( ! empty( $atts['_sendforce_fallback_used'] ) ) {
+			return;
+		}
+
+		$in_progress = true;
+
+		$fallback        = $this->fallback_settings;
+		$connection_type = $fallback['connection_type'] ?? 'smtp';
+		$provider        = $fallback['provider'] ?? 'other';
+
+		$sent  = false;
+		$debug = array();
+
+		if ( 'phpmail' === $provider ) {
+			// PHP mail() fallback: just call the WP default by re-running
+			// wp_mail with all SendForce hooks temporarily detached.
+			$sent = $this->fallback_via_phpmail( $atts );
+		} elseif ( 'api' === $connection_type && 'other' !== $provider ) {
+			// API fallback: call the provider directly.
+			$mailer = SendForce_API_Mailer::get_instance( $provider, $fallback );
+			if ( $mailer ) {
+				$sent = $mailer->send(
+					$atts['to'] ?? '',
+					$atts['subject'] ?? '',
+					$atts['message'] ?? '',
+					$atts['headers'] ?? '',
+					$atts['attachments'] ?? array()
+				);
+				$debug = $mailer->get_last_debug();
+			}
+		} else {
+			// SMTP fallback: instantiate PHPMailer manually with fallback creds.
+			list( $sent, $debug ) = $this->fallback_via_smtp( $atts, $fallback );
+		}
+
+		$in_progress = false;
+
+		if ( ! $sent ) {
+			// Fallback also failed. Original failure is already being logged
+			// by the priority-10 logger; nothing to do.
+			return;
+		}
+
+		// Tag the success entry so the log UI can render a "Recovered via
+		// fallback" badge, and forward debug data for the log row.
+		$atts['_sendforce_fallback_used'] = true;
+		if ( ! empty( $debug ) ) {
+			$atts['_sendforce_debug'] = $debug;
+		}
+		do_action( 'wp_mail_succeeded', $atts ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+	}
+
+	/**
+	 * Send via PHP's built-in mail() as the fallback path.
+	 *
+	 * @param array $atts wp_mail attributes.
+	 * @return bool
+	 */
+	private function fallback_via_phpmail( $atts ) {
+		$to      = is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : (string) $atts['to'];
+		$subject = (string) ( $atts['subject'] ?? '' );
+		$body    = (string) ( $atts['message'] ?? '' );
+		$headers = $atts['headers'] ?? '';
+		if ( is_array( $headers ) ) {
+			$headers = implode( "\r\n", $headers );
+		}
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_mail -- explicit PHP-mail fallback path requested by the user via the fallback connection setting.
+		return @mail( $to, $subject, $body, $headers );
+	}
+
+	/**
+	 * Send via PHPMailer using fallback SMTP credentials.
+	 *
+	 * @param array $atts wp_mail attributes.
+	 * @param array $config Fallback connection config.
+	 * @return array [ bool $sent, array $debug ]
+	 */
+	private function fallback_via_smtp( $atts, $config ) {
+		if ( empty( $config['host'] ) ) {
+			return array( false, array() );
+		}
+
+		require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
+		require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+		require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
+
+		$debug_log = '';
+		$mailer    = new \PHPMailer\PHPMailer\PHPMailer( true );
+
+		try {
+			$mailer->isSMTP();
+			$mailer->Host       = $config['host']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$mailer->Port       = absint( $config['port'] ?? 587 ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$mailer->SMTPSecure = $config['encryption'] ?? 'tls'; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$mailer->Timeout    = 15; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$mailer->Exceptions = true; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+
+			if ( 'none' === ( $config['encryption'] ?? '' ) ) {
+				$mailer->SMTPSecure  = ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				$mailer->SMTPAutoTLS = false; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			}
+
+			if ( ! empty( $config['auth'] ) ) {
+				$mailer->SMTPAuth = true; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				$mailer->Username = $config['username']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				$mailer->Password = self::decrypt_password( $config['password'] ?? '' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			}
+
+			if ( ! empty( $this->settings['developer_debug'] ) ) {
+				$mailer->SMTPDebug   = 2; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				$mailer->Debugoutput = function ( $str ) use ( &$debug_log ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+					$debug_log .= trim( $str ) . "\n";
+				};
+			}
+
+			$from_email = ! empty( $this->settings['from_email'] ) ? $this->settings['from_email'] : get_option( 'admin_email' );
+			$from_name  = ! empty( $this->settings['from_name'] ) ? $this->settings['from_name'] : get_option( 'blogname' );
+			$mailer->setFrom( $from_email, $from_name );
+
+			$recipients = is_array( $atts['to'] ) ? $atts['to'] : array_map( 'trim', explode( ',', (string) $atts['to'] ) );
+			foreach ( $recipients as $addr ) {
+				if ( $addr ) {
+					$mailer->addAddress( $addr );
+				}
+			}
+
+			$headers = $atts['headers'] ?? '';
+			if ( ! is_array( $headers ) ) {
+				$headers = explode( "\n", str_replace( "\r\n", "\n", (string) $headers ) );
+			}
+			foreach ( $headers as $h ) {
+				if ( false !== stripos( $h, 'content-type' ) && false !== stripos( $h, 'text/html' ) ) {
+					$mailer->isHTML( true );
+				} elseif ( 0 === stripos( trim( $h ), 'cc:' ) ) {
+					foreach ( array_map( 'trim', explode( ',', trim( substr( trim( $h ), 3 ) ) ) ) as $cc ) {
+						if ( $cc ) {
+							$mailer->addCC( $cc ); }
+					}
+				} elseif ( 0 === stripos( trim( $h ), 'bcc:' ) ) {
+					foreach ( array_map( 'trim', explode( ',', trim( substr( trim( $h ), 4 ) ) ) ) as $bcc ) {
+						if ( $bcc ) {
+							$mailer->addBCC( $bcc ); }
+					}
+				} elseif ( 0 === stripos( trim( $h ), 'reply-to:' ) ) {
+					$mailer->addReplyTo( trim( substr( trim( $h ), 9 ) ) );
+				}
+			}
+
+			$mailer->Subject = (string) ( $atts['subject'] ?? '' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$mailer->Body    = (string) ( $atts['message'] ?? '' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+
+			$attachments = $atts['attachments'] ?? array();
+			if ( ! is_array( $attachments ) ) {
+				$attachments = array_filter( array_map( 'trim', explode( "\n", str_replace( "\r\n", "\n", (string) $attachments ) ) ) );
+			}
+			foreach ( $attachments as $att ) {
+				if ( $att && file_exists( $att ) ) {
+					$mailer->addAttachment( $att );
+				}
+			}
+
+			$ok = $mailer->send();
+		} catch ( \Exception $e ) {
+			return array( false, array(
+				'provider'  => 'SMTP fallback',
+				'url'       => ( $config['host'] ?? '' ) . ':' . ( $config['port'] ?? '' ),
+				'resp_code' => 0,
+				'resp_body' => $e->getMessage(),
+				'timestamp' => current_time( 'mysql' ),
+			) );
+		}
+
+		return array( $ok, array(
+			'provider'  => 'SMTP fallback',
+			'url'       => ( $config['host'] ?? '' ) . ':' . ( $config['port'] ?? '' ),
+			'resp_code' => $ok ? 250 : 0,
+			'resp_body' => mb_strimwidth( $debug_log, 0, 4000, '…' ),
+			'timestamp' => current_time( 'mysql' ),
+		) );
 	}
 
 	/**

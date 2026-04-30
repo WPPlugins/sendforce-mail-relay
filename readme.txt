@@ -4,53 +4,79 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: smtp, wp smtp, email log, mailer, email api
 Requires at least: 5.9
 Tested up to: 6.9
-Stable tag: 1.0.7
+Stable tag: 1.0.8
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Free WordPress SMTP & email-API plugin. Send via Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail, Gmail API & 15+ more — with email log, queue, retry & failure alerts.
+Free WP SMTP & email-API plugin. Send via SES, SendGrid, Mailgun, Brevo, Postmark, ZeptoMail, Gmail & more — with logs, queue & alerts.
 
 == Description ==
 
-SendForce Mail Relay is a lightweight WordPress SMTP plugin that helps you reliably send emails from your WordPress site. Configure SMTP settings with one-click provider presets, log all outgoing emails, and optionally queue emails for batch sending with automatic retry on failure.
+**SendForce Mail SMTP is a free, open-source WordPress SMTP plugin** that fixes the "WordPress emails not being delivered" problem in minutes. Send WooCommerce order emails, Contact Form 7 / WPForms / Gravity Forms submissions, password resets, registration confirmations, and any other `wp_mail()` traffic through Amazon SES, SendGrid, Mailgun, Brevo (Sendinblue), Postmark, Zoho ZeptoMail, Gmail API, Microsoft 365, or any standard SMTP server — with full email logging, queue, retry, and failure alerts.
 
-**Features:**
+= Why SendForce Mail SMTP =
 
-* **Easy SMTP Setup** — Configure SMTP with one-click provider presets for Gmail, Outlook, SendGrid, Amazon SES, Mailgun, Brevo, Postmark, and more.
-* **HTTP API Sending** — For supported providers, send via their HTTP API instead of SMTP for faster and more reliable delivery.
-* **From Name & Email Override** — Set a custom sender name and email address for all outgoing WordPress emails.
-* **Full Email Logging** — Log every email sent from your site with status, recipient, subject, headers, date filtering, and optional body storage.
-* **Email Queue & Retry** — Queue emails for batch sending via WP-Cron with exponential backoff retry for failed sends.
-* **Email Test** — Send a test email with a live SMTP debug log from the dedicated Email Test page.
-* **Password Encryption** — SMTP passwords and API keys are encrypted at rest using AES-256-CBC with WordPress security salts.
-* **Auto Log Cleanup** — Automatically clean up old log entries based on configurable retention period.
-* **Privacy Friendly** — Option to disable email body logging for privacy compliance.
+* **100% Free, no premium upsell.** Every feature you see is included — no "pro version" lock screens, no email-volume cap, no provider unlock paywall. Compare with WP Mail SMTP, Easy WP SMTP, Post SMTP, or FluentSMTP and you'll find SendForce's free tier matches or beats their paid tiers.
+* **24+ providers, one plugin.** Built-in presets and HTTP API integrations for the most popular transactional email services — pick what fits your budget, deliverability needs, and region.
+* **Built-in debugging.** Live SMTP debug log on test email, raw API request/response capture in the email log, "Copy Debug Info" button for support tickets, and WP-CLI commands. Designed for developers and agencies who need to diagnose email problems fast.
+* **Multiple connections with automatic fallback.** Configure a primary connection (e.g. Amazon SES) plus a fallback (e.g. Mailgun). If the primary returns an error, the fallback takes over — no email lost.
 
-**Supported Providers (SMTP):**
+= Supported email providers =
 
-* Gmail / Google Workspace
-* Microsoft 365 / Outlook
-* SendGrid
-* Amazon SES
-* Mailgun
-* Brevo (Sendinblue)
+**HTTP API sending (recommended — faster and more reliable than SMTP):**
+
+* Amazon SES (AWS Simple Email Service)
+* SendGrid (by Twilio)
+* Mailgun (by Sinch)
+* Brevo (formerly Sendinblue)
 * SparkPost
 * Postmark
-* Elastic Email
+* Zoho ZeptoMail
+* Microsoft 365 / Outlook (Microsoft Graph API)
+* Gmail / Google Workspace (Gmail API)
 * SMTP2GO
-* Zoho Mail
-* Yahoo Mail
-* Pepipost / Netcore
 * SMTP.com
-* Turbo SMTP
+* Elastic Email
 * SocketLabs
 * Moosend
-* Any custom SMTP server
+* SendLayer
+* Mailjet
+* MailerSend
+* Mandrill (by Mailchimp)
+* Resend
+* Netcore Email API (formerly Pepipost)
 
-**Providers with HTTP API support:**
+**SMTP sending (works with any provider, including custom servers):**
 
-SendGrid, Amazon SES, Mailgun, Brevo, SparkPost, Postmark, Elastic Email, SMTP2GO, Pepipost/Netcore, SMTP.com, SocketLabs, Moosend.
+* Gmail / Google Workspace SMTP (smtp.gmail.com)
+* Microsoft 365 / Outlook SMTP (smtp.office365.com)
+* Yahoo Mail SMTP
+* Zoho Mail SMTP
+* Turbo SMTP
+* Any other SMTP server (host, port, username, password)
+
+= Features =
+
+* **Multiple connections with automatic fallback** — configure a primary connection (e.g. Amazon SES) plus a fallback (e.g. Mailgun, SMTP, or PHP mail). If the primary returns an error, the fallback is attempted automatically. Both attempts are logged so you have a full audit trail; recovered emails carry a "Recovered via fallback" badge in the log detail view.
+* **One-click provider presets** — pre-filled host, port, encryption, and API endpoint for every supported provider. Just paste your API key or password.
+* **Email Log** — every outgoing email logged with status, recipient, subject, headers, error message, and timestamp. Filter by status, search by keyword, filter by date range, export to CSV or JSON.
+* **Email Queue with retry** — queue mode prevents rate-limit errors and timeouts on bulk sends. Failed emails auto-retry on exponential backoff (5 min → 15 min → 45 min).
+* **Email Test page** — send a test email with live SMTP debug log output. Diagnose connection problems instantly.
+* **Failure alerts** — push delivery failures to Telegram, Slack, Discord, Microsoft Teams, Google Chat, Pushover, or any custom webhook.
+* **Sender Identity override** — force every email to use a custom From name and From address site-wide.
+* **Conflict detection** — warns you if another SMTP plugin (WP Mail SMTP, FluentSMTP, Easy WP SMTP, Post SMTP, etc.) is active so you can deactivate it before things break.
+* **Encrypted credential storage** — SMTP passwords and API keys are encrypted at rest using AES-256-CBC with WordPress security salts.
+* **WP-CLI commands** — `wp sendforce test`, `wp sendforce queue process`, `wp sendforce log list`, `wp sendforce sysinfo`.
+* **Developer hooks** — `sendforce_before_send`, `sendforce_after_send`, `sendforce_log_entry`, `sendforce_api_request`, `sendforce_api_response` for extending the plugin without forking.
+* **`WP_DEBUG_LOG` integration** — optional mirroring of SMTP and API debug output to `debug.log`.
+* **Automatic log cleanup** — configurable retention period (default 30 days).
+* **Privacy-friendly** — optional disable of email-body logging for GDPR / privacy compliance.
+* **Multisite compatible.**
+
+= Works with all major WordPress plugins =
+
+SendForce Mail SMTP hooks into WordPress's core `wp_mail()` function, so it works with **every** plugin that sends email — including WooCommerce, Easy Digital Downloads, Contact Form 7, WPForms, Gravity Forms, Ninja Forms, Fluent Forms, Forminator, MemberPress, LearnDash, BuddyPress, bbPress, MailPoet (transactional), and any custom plugin or theme that uses `wp_mail()`.
 
 == Installation ==
 
@@ -302,6 +328,12 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 == Changelog ==
 
+= 1.0.8 =
+* New feature: **Automatic fallback connection.** The fallback dropdown in Settings → Connections is now wired to real send logic. When the primary connection's send fails, SendForce immediately retries via the configured fallback connection — works across any combination of API → API, API → SMTP, SMTP → API, SMTP → SMTP, or any → PHP mail.
+* The original failed attempt is still recorded in the Email Log; if the fallback succeeds, a second "sent" log row is created with a "Recovered via fallback connection" badge so you have a complete audit trail.
+* Refactored connection resolution into a shared `merge_connection_into()` helper; reduces duplication and makes the fallback path use the exact same config-merge rules as the primary.
+* Improved long-form Description in readme for better WordPress.org discoverability (added "Why SendForce", reorganized provider list by API vs SMTP, added "Works with all major WordPress plugins" section listing WooCommerce, Contact Form 7, WPForms, Gravity Forms, Elementor Forms, MemberPress, LearnDash, BuddyPress and more).
+
 = 1.0.7 =
 * Updated the public plugin display name to "SendForce Mail SMTP — Free WP SMTP & API Plugin for Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail & Gmail" so the WordPress.org search index correctly matches users looking for SMTP / API integrations with these specific providers. Internal slug, code, classes, and admin sidebar label are unchanged.
 * Rewrote the short description and `Description:` plugin header for better discoverability.
@@ -369,6 +401,9 @@ We recommend adding a note to your site's privacy policy if you log email conten
 * Modern admin dashboard with connection status and 7-day send chart.
 
 == Upgrade Notice ==
+
+= 1.0.8 =
+Adds real automatic fallback connection logic — when your primary mail send fails, SendForce retries via the fallback connection automatically. Works across any combination of SMTP and API providers.
 
 = 1.0.7 =
 SEO-focused release: updated the public WordPress.org display name to match common SMTP / email-API search terms. Polished connection action buttons. No functional changes.

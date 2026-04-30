@@ -924,6 +924,12 @@
 						$( '#sendforce-log-error-row' ).hide();
 					}
 
+					if ( data.fallback_used ) {
+						$( '#sendforce-log-fallback-row' ).show();
+					} else {
+						$( '#sendforce-log-fallback-row' ).hide();
+					}
+
 					if ( data.debug_data ) {
 						$( '#sendforce-log-debug' ).text( data.debug_data );
 						$( '#sendforce-log-debug-row' ).show();
