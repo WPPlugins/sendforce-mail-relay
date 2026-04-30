@@ -1,0 +1,69 @@
+<?php
+/**
+ * Resend API mailer.
+ *
+ * Resend requires a User-Agent header on all API requests.
+ *
+ * @see https://resend.com/docs/api-reference/emails/send-email
+ * @package SendForce
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class SendForce_API_Resend
+ */
+class SendForce_API_Resend extends SendForce_API_Mailer {
+
+	/** @inheritDoc */
+	public function get_name() {
+		return 'Resend';
+	}
+
+	/** @inheritDoc */
+	public function send( $to, $subject, $message, $headers = '', $attachments = array() ) {
+		$parsed     = $this->parse_headers( $headers );
+		$recipients = $this->normalize_to( $to );
+
+		$content_type = 'text/html' === $parsed['content_type'] ? 'text/html' : 'text/plain';
+
+		$body = array(
+			'from'    => $this->get_from_name() . ' <' . $this->get_from_email() . '>',
+			'to'      => $recipients,
+			'subject' => $subject,
+		);
+
+		if ( 'text/html' === $content_type ) {
+			$body['html'] = $message;
+		} else {
+			$body['text'] = $message;
+		}
+
+		if ( ! empty( $parsed['cc'] ) ) {
+			$body['cc'] = $parsed['cc'];
+		}
+
+		if ( ! empty( $parsed['bcc'] ) ) {
+			$body['bcc'] = $parsed['bcc'];
+		}
+
+		if ( ! empty( $parsed['reply_to'] ) ) {
+			$body['reply_to'] = $parsed['reply_to'];
+		}
+
+		// Resend requires a User-Agent header on all API requests.
+		$response = $this->make_request(
+			'https://api.resend.com/emails',
+			array(
+				'Authorization' => 'Bearer ' . $this->get_api_key(),
+				'Content-Type'  => 'application/json',
+				'User-Agent'    => 'SendForce-Mail-Relay/' . SENDFORCE_VERSION,
+			),
+			$body
+		);
+
+		return $this->is_success( $response );
+	}
+}

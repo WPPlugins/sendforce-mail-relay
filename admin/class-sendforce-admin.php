@@ -1,0 +1,1490 @@
+<?php
+/**
+ * Admin functionality.
+ *
+ * @package SendForce
+ */
+
+// If this file is called directly, abort.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class SendForce_Admin
+ *
+ * Handles admin menu, pages, and AJAX endpoints.
+ */
+class SendForce_Admin {
+
+	/**
+	 * Allowed tabs.
+	 *
+	 * @var array
+	 */
+	private $tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts' );
+
+	/**
+	 * Known conflicting SMTP/mail plugins: [ plugin-file => display-name ]
+	 *
+	 * @var array
+	 */
+	private $conflicting_plugins = array(
+		'wp-mail-smtp/wp_mail_smtp.php'                           => 'WP Mail SMTP',
+		'fluent-smtp/fluent-smtp.php'                             => 'FluentSMTP',
+		'easy-wp-smtp/easy-wp-smtp.php'                           => 'Easy WP SMTP',
+		'post-smtp/postman-smtp.php'                              => 'Post SMTP',
+		'gmail-smtp/main.php'                                     => 'Gmail SMTP',
+		'wp-smtp/wp-smtp.php'                                     => 'WP SMTP',
+		'smtp-mailer/main.php'                                    => 'SMTP Mailer',
+		'bws-smtp/bws-smtp.php'                                   => 'SMTP by BestWebSoft',
+		'configure-smtp/configure-smtp.php'                       => 'Configure SMTP',
+		'wp-mail-bank/wp-mail-bank.php'                           => 'WP Mail Bank',
+		'sendgrid-email-delivery-simplified/wpsendgrid.php'       => 'SendGrid',
+		'mailgun/mailgun.php'                                     => 'Mailgun for WordPress',
+		'sparkpost/sparkpost.php'                                 => 'SparkPost',
+		'elasticemail-sender/elasticemail-sender.php'             => 'Elastic Email Sender',
+		'brevo-woocommerce/brevo-woocommerce.php'                 => 'Brevo (Sendinblue)',
+		'wp-ses/wp-ses.php'                                       => 'WP SES',
+		'postmark-approved-wordpress-plugin/postmark.php'         => 'Postmark',
+	);
+
+	/**
+	 * Initialize admin hooks.
+	 */
+	public function init() {
+		add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_conflict_notice_assets' ) );
+		add_action( 'admin_init', array( $this, 'register_settings' ) );
+		add_action( 'admin_init', array( $this, 'handle_actions' ) );
+		add_action( 'admin_notices', array( $this, 'show_conflict_notice' ) );
+		add_action( 'wp_ajax_sendforce_dismiss_conflict', array( $this, 'ajax_dismiss_conflict' ) );
+
+		// AJAX handlers.
+		add_action( 'wp_ajax_sendforce_send_test_email', array( $this, 'ajax_send_test_email' ) );
+		add_action( 'wp_ajax_sendforce_get_provider', array( $this, 'ajax_get_provider' ) );
+		add_action( 'wp_ajax_sendforce_view_log', array( $this, 'ajax_view_log' ) );
+		add_action( 'wp_ajax_sendforce_save_channel', array( $this, 'ajax_save_channel' ) );
+		add_action( 'wp_ajax_sendforce_toggle_channel', array( $this, 'ajax_toggle_channel' ) );
+		add_action( 'wp_ajax_sendforce_send_test_alert', array( $this, 'ajax_send_test_alert' ) );
+		add_action( 'wp_ajax_sendforce_save_connection', array( $this, 'ajax_save_connection' ) );
+		add_action( 'wp_ajax_sendforce_delete_connection', array( $this, 'ajax_delete_connection' ) );
+		add_action( 'wp_ajax_sendforce_chart_data', array( $this, 'ajax_chart_data' ) );
+		add_action( 'wp_ajax_sendforce_sysinfo', array( $this, 'ajax_sysinfo' ) );
+
+		// admin-post handlers (file download).
+		add_action( 'admin_post_sendforce_export_logs', array( $this, 'handle_export_logs' ) );
+
+		// WordPress main dashboard widget.
+		add_action( 'wp_dashboard_setup', array( $this, 'register_dashboard_widget' ) );
+
+		// Add settings link on plugins page.
+		add_filter( 'plugin_action_links_' . SENDFORCE_PLUGIN_BASENAME, array( $this, 'add_settings_link' ) );
+	}
+
+	/**
+	 * Compute the list of active conflicting SMTP plugins that have not been
+	 * individually dismissed by the current user. Used by both the notice
+	 * renderer and the asset enqueue, to keep the two in lock-step.
+	 *
+	 * @return array Map of slug => [name, file, deactivate_url].
+	 */
+	private function get_active_conflicts() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return array();
+		}
+
+		$user_id   = get_current_user_id();
+		$dismissed = get_user_meta( $user_id, 'sendforce_conflict_dismissed', true );
+		if ( ! is_array( $dismissed ) || empty( $dismissed['_v'] ) || $dismissed['_v'] < 2 ) {
+			$dismissed = array( '_v' => 2 );
+			update_user_meta( $user_id, 'sendforce_conflict_dismissed', $dismissed );
+		}
+
+		$active_plugins = (array) get_option( 'active_plugins', array() );
+		if ( is_multisite() ) {
+			$network_active = array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) );
+			$active_plugins = array_merge( $active_plugins, $network_active );
+		}
+
+		$now       = time();
+		$conflicts = array();
+		foreach ( $this->conflicting_plugins as $plugin_file => $plugin_name ) {
+			if ( in_array( $plugin_file, $active_plugins, true ) ) {
+				$slug   = explode( '/', $plugin_file )[0];
+				$expiry = isset( $dismissed[ $slug ] ) ? (int) $dismissed[ $slug ] : 0;
+				if ( $expiry < $now ) {
+					$conflicts[ $slug ] = array(
+						'name'           => $plugin_name,
+						'file'           => $plugin_file,
+						'deactivate_url' => wp_nonce_url(
+							admin_url( 'plugins.php?action=deactivate&plugin=' . rawurlencode( $plugin_file ) . '&plugin_status=all' ),
+							'deactivate-plugin_' . $plugin_file
+						),
+					);
+				}
+			}
+		}
+
+		return $conflicts;
+	}
+
+	/**
+	 * Enqueue the conflict-notice CSS + JS during admin_enqueue_scripts so
+	 * the styles land in <head> rather than being printed too late from the
+	 * admin_notices hook. Only loads when the notice will actually render.
+	 */
+	public function enqueue_conflict_notice_assets() {
+		if ( empty( $this->get_active_conflicts() ) ) {
+			return;
+		}
+		wp_enqueue_style(
+			'sendforce-conflict-notice',
+			SENDFORCE_PLUGIN_URL . 'assets/css/conflict-notice.css',
+			array(),
+			SENDFORCE_VERSION
+		);
+		wp_enqueue_script(
+			'sendforce-conflict-notice',
+			SENDFORCE_PLUGIN_URL . 'assets/js/conflict-notice.js',
+			array(),
+			SENDFORCE_VERSION,
+			true
+		);
+		wp_localize_script(
+			'sendforce-conflict-notice',
+			'sendForceConflict',
+			array( 'ajaxUrl' => admin_url( 'admin-ajax.php' ) )
+		);
+	}
+
+	/**
+	 * Detect active conflicting SMTP plugins and show an admin notice.
+	 */
+	public function show_conflict_notice() {
+		$conflicts = $this->get_active_conflicts();
+		if ( empty( $conflicts ) ) {
+			return;
+		}
+
+		$nonce = wp_create_nonce( 'sendforce_conflict_nonce' );
+		?>
+		<div class="sendforce-conflict-notice" id="sendforce-conflict-notice">
+			<div class="sendforce-conflict-notice-inner">
+				<div class="sendforce-conflict-icon">
+					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+						<line x1="12" y1="9" x2="12" y2="13"></line>
+						<line x1="12" y1="17" x2="12.01" y2="17"></line>
+					</svg>
+				</div>
+				<div class="sendforce-conflict-content">
+					<p class="sendforce-conflict-title">
+						<?php
+						printf(
+							/* translators: %s: Plugin name */
+							esc_html__( 'SendForce Mail Relay has detected %s that may conflict with email sending:', 'sendforce-mail-relay' ),
+							1 === count( $conflicts )
+								? esc_html__( 'another active SMTP plugin', 'sendforce-mail-relay' )
+								: esc_html__( 'other active SMTP plugins', 'sendforce-mail-relay' )
+						);
+						?>
+					</p>
+					<ul class="sendforce-conflict-list">
+						<?php foreach ( $conflicts as $slug => $info ) : ?>
+						<li>
+							<strong><?php echo esc_html( $info['name'] ); ?></strong>
+							<span class="sendforce-conflict-actions">
+								<a href="<?php echo esc_url( $info['deactivate_url'] ); ?>" class="sendforce-conflict-deactivate">
+									<?php esc_html_e( 'Deactivate', 'sendforce-mail-relay' ); ?>
+								</a>
+								<button type="button" class="sendforce-conflict-dismiss-one"
+									data-slug="<?php echo esc_attr( $slug ); ?>"
+									data-nonce="<?php echo esc_attr( $nonce ); ?>"
+									title="<?php esc_attr_e( 'Dismiss for 30 days', 'sendforce-mail-relay' ); ?>">
+									<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+										<line x1="18" y1="6" x2="6" y2="18"></line>
+										<line x1="6" y1="6" x2="18" y2="18"></line>
+									</svg>
+								</button>
+							</span>
+						</li>
+						<?php endforeach; ?>
+					</ul>
+				</div>
+				<button type="button" class="sendforce-conflict-close" id="sendforce-conflict-close"
+					title="<?php esc_attr_e( 'Hide until next page load', 'sendforce-mail-relay' ); ?>">
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+						<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+					</svg>
+				</button>
+			</div>
+		</div>
+		<?php
+		// Assets for this notice are enqueued separately via the
+		// admin_enqueue_scripts hook (see enqueue_conflict_notice_assets).
+	}
+
+	/**
+	 * AJAX: Dismiss a single conflicting plugin notice for 30 days.
+	 */
+	public function ajax_dismiss_conflict() {
+		check_ajax_referer( 'sendforce_conflict_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error();
+		}
+
+		$slug    = sanitize_text_field( wp_unslash( $_POST['slug'] ?? '' ) );
+		$user_id = get_current_user_id();
+
+		if ( ! $user_id || empty( $slug ) ) {
+			wp_send_json_error();
+		}
+
+		$dismissed = get_user_meta( $user_id, 'sendforce_conflict_dismissed', true );
+		if ( ! is_array( $dismissed ) ) {
+			$dismissed = array( '_v' => 2 );
+		}
+
+		$dismissed[ $slug ] = time() + ( 30 * DAY_IN_SECONDS );
+
+		update_user_meta( $user_id, 'sendforce_conflict_dismissed', $dismissed );
+
+		wp_send_json_success();
+	}
+
+	/**
+	 * Add admin menu — single top-level page.
+	 */
+	public function add_admin_menu() {
+		add_menu_page(
+			__( 'SendForce Mail Relay', 'sendforce-mail-relay' ),
+			__( 'SendForce Mail Relay', 'sendforce-mail-relay' ),
+			'manage_options',
+			'sendforce-mail-relay',
+			array( $this, 'render_dashboard' ),
+			'dashicons-email-alt',
+			80
+		);
+	}
+
+	/**
+	 * Get the current tab.
+	 *
+	 * @return string
+	 */
+	public function get_current_tab() {
+		$tab = isset( $_GET['tab'] ) ? sanitize_text_field( wp_unslash( $_GET['tab'] ) ) : 'dashboard'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return in_array( $tab, $this->tabs, true ) ? $tab : 'dashboard';
+	}
+
+	/**
+	 * Enqueue admin assets.
+	 *
+	 * @param string $hook The current admin page hook.
+	 */
+	public function enqueue_assets( $hook ) {
+		$is_plugin_page    = 'toplevel_page_sendforce-mail-relay' === $hook;
+		$is_wp_dashboard   = 'index.php' === $hook;
+
+		if ( ! $is_plugin_page && ! $is_wp_dashboard ) {
+			return;
+		}
+
+		// Dashboard widget assets (Chart.js + lightweight widget JS/CSS only).
+		if ( $is_wp_dashboard ) {
+			wp_enqueue_script(
+				'chartjs',
+				SENDFORCE_PLUGIN_URL . 'assets/js/chart.umd.min.js',
+				array(),
+				'4.5.0',
+				true
+			);
+			wp_enqueue_script(
+				'sendforce-widget',
+				SENDFORCE_PLUGIN_URL . 'assets/js/dashboard-widget.js',
+				array( 'jquery', 'chartjs' ),
+				SENDFORCE_VERSION,
+				true
+			);
+			wp_enqueue_style(
+				'sendforce-widget',
+				SENDFORCE_PLUGIN_URL . 'assets/css/dashboard-widget.css',
+				array(),
+				SENDFORCE_VERSION
+			);
+			wp_localize_script(
+				'sendforce-widget',
+				'sendForceWidget',
+				array(
+					'ajax_url' => admin_url( 'admin-ajax.php' ),
+					'nonce'    => wp_create_nonce( 'sendforce_nonce' ),
+				)
+			);
+			return;
+		}
+
+		if ( ! $is_plugin_page ) {
+			return;
+		}
+
+		wp_enqueue_style(
+			'sendforce-admin',
+			SENDFORCE_PLUGIN_URL . 'assets/css/admin.css',
+			array(),
+			SENDFORCE_VERSION
+		);
+
+		wp_enqueue_script(
+			'chartjs',
+			SENDFORCE_PLUGIN_URL . 'assets/js/chart.umd.min.js',
+			array(),
+			'4.5.0',
+			true
+		);
+
+		wp_enqueue_script(
+			'sendforce-admin',
+			SENDFORCE_PLUGIN_URL . 'assets/js/admin.js',
+			array( 'jquery', 'chartjs' ),
+			SENDFORCE_VERSION,
+			true
+		);
+
+		$raw_connections = get_option( 'sendforce_connections', array() );
+		$js_connections  = array();
+		foreach ( $raw_connections as $conn ) {
+			$js_connections[] = array(
+				'id'                   => $conn['id'] ?? '',
+				'label'                => $conn['label'] ?? '',
+				'provider'             => $conn['provider'] ?? 'other',
+				'connection_type'      => $conn['connection_type'] ?? 'smtp',
+				'host'                 => $conn['host'] ?? '',
+				'port'                 => $conn['port'] ?? 587,
+				'encryption'           => $conn['encryption'] ?? 'tls',
+				'auth'                 => ! empty( $conn['auth'] ),
+				'username'             => $conn['username'] ?? '',
+				'has_password'         => ! empty( $conn['password'] ),
+				'has_api_key'          => ! empty( $conn['api_key'] ),
+				'ses_region'           => $conn['ses_region'] ?? 'us-east-1',
+				'ses_access_key'       => $conn['ses_access_key'] ?? '',
+				'mailgun_domain'       => $conn['mailgun_domain'] ?? '',
+				'mailgun_region'       => $conn['mailgun_region'] ?? 'us',
+				'smtpcom_channel'      => $conn['smtpcom_channel'] ?? '',
+				'socketlabs_server_id' => $conn['socketlabs_server_id'] ?? '',
+				'outlook_tenant_id'    => $conn['outlook_tenant_id'] ?? '',
+				'outlook_client_id'    => $conn['outlook_client_id'] ?? '',
+				'gmail_client_id'      => $conn['gmail_client_id'] ?? '',
+			);
+		}
+
+		wp_localize_script(
+			'sendforce-admin',
+			'sendForce',
+			array(
+				'ajax_url'    => admin_url( 'admin-ajax.php' ),
+				'nonce'       => wp_create_nonce( 'sendforce_nonce' ),
+				'connections' => $js_connections,
+				'strings'     => array(
+					'sending'            => __( 'Sending...', 'sendforce-mail-relay' ),
+					'send_test'          => __( 'Send Test Email', 'sendforce-mail-relay' ),
+					'success'            => __( 'Test email sent successfully!', 'sendforce-mail-relay' ),
+					'error'              => __( 'Failed to send test email.', 'sendforce-mail-relay' ),
+					'confirm_delete'     => __( 'Are you sure you want to delete the selected items?', 'sendforce-mail-relay' ),
+					'confirm_del_conn'   => __( 'Delete this connection? This cannot be undone.', 'sendforce-mail-relay' ),
+					'saving'             => __( 'Saving...', 'sendforce-mail-relay' ),
+					'deleting'           => __( 'Deleting...', 'sendforce-mail-relay' ),
+					'add_connection'     => __( 'Add Connection', 'sendforce-mail-relay' ),
+					'edit_connection'    => __( 'Edit Connection', 'sendforce-mail-relay' ),
+					'conn_saved'         => __( 'Connection saved successfully.', 'sendforce-mail-relay' ),
+					'conn_deleted'       => __( 'Connection deleted.', 'sendforce-mail-relay' ),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Register plugin settings.
+	 */
+	public function register_settings() {
+		register_setting(
+			'sendforce_settings_group',
+			'sendforce_settings',
+			array( $this, 'sanitize_settings' )
+		);
+
+		register_setting(
+			'sendforce_alerts_group',
+			'sendforce_alerts',
+			array( $this, 'sanitize_alert_settings' )
+		);
+	}
+
+	/**
+	 * Handle form actions (bulk delete, queue actions).
+	 */
+	public function handle_actions() {
+		// Log bulk delete.
+		if ( isset( $_POST['sendforce_log_action'] ) ) {
+			check_admin_referer( 'sendforce_log_bulk', 'sendforce_log_nonce' );
+
+			$action = sanitize_text_field( wp_unslash( $_POST['sendforce_log_action'] ) );
+
+			if ( 'delete' === $action && ! empty( $_POST['log_ids'] ) ) {
+				$log_ids = array_map( 'absint', $_POST['log_ids'] );
+				SendForce_Logger::bulk_delete( $log_ids );
+				add_settings_error( 'sendforce', 'logs_deleted', __( 'Selected logs deleted.', 'sendforce-mail-relay' ), 'updated' );
+			}
+		}
+
+		// Queue actions.
+		if ( isset( $_GET['sendforce_queue_action'] ) ) {
+			$action   = sanitize_text_field( wp_unslash( $_GET['sendforce_queue_action'] ) );
+			$queue_id = isset( $_GET['queue_id'] ) ? absint( $_GET['queue_id'] ) : 0;
+
+			if ( $queue_id ) {
+				check_admin_referer( 'sendforce_queue_' . $action . '_' . $queue_id );
+
+				if ( 'retry' === $action ) {
+					SendForce_Queue::retry_queue_item( $queue_id );
+					add_settings_error( 'sendforce', 'queue_retried', __( 'Email queued for retry.', 'sendforce-mail-relay' ), 'updated' );
+				} elseif ( 'delete' === $action ) {
+					SendForce_Queue::delete_queue_item( $queue_id );
+					add_settings_error( 'sendforce', 'queue_deleted', __( 'Queue item deleted.', 'sendforce-mail-relay' ), 'updated' );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Sanitize settings before saving.
+	 *
+	 * @param array $input Raw settings input.
+	 * @return array Sanitized settings.
+	 */
+	public function sanitize_settings( $input ) {
+		$sanitized = array();
+
+		// Connection routing.
+		$sanitized['default_connection']  = sanitize_text_field( $input['default_connection'] ?? '' );
+		$sanitized['fallback_connection'] = sanitize_text_field( $input['fallback_connection'] ?? '' );
+
+		// Global sender overrides.
+		$sanitized['from_email'] = sanitize_email( $input['from_email'] ?? '' );
+		$sanitized['from_name']  = sanitize_text_field( $input['from_name'] ?? '' );
+
+		// Logging.
+		$sanitized['log_enabled']        = ! empty( $input['log_enabled'] );
+		$sanitized['log_retention_days'] = absint( $input['log_retention_days'] ?? 30 );
+		$sanitized['log_email_body']     = ! empty( $input['log_email_body'] );
+
+		// Sending behaviour.
+		$sanitized['simulation_mode'] = ! empty( $input['simulation_mode'] );
+		$sanitized['multipart_text']  = ! empty( $input['multipart_text'] );
+
+		// Queue.
+		$sanitized['queue_enabled'] = ! empty( $input['queue_enabled'] );
+		$sanitized['batch_size']    = absint( $input['batch_size'] ?? 50 );
+
+		// Developer debugging.
+		$sanitized['developer_debug'] = ! empty( $input['developer_debug'] );
+
+		return $sanitized;
+	}
+
+	/**
+	 * Get active connection config (for test email and mailer validation).
+	 *
+	 * @return array Connection config array (may be merged sendforce_settings for legacy mode).
+	 */
+	private function get_active_connection_config() {
+		$settings   = get_option( 'sendforce_settings', array() );
+		$default_id = $settings['default_connection'] ?? '';
+
+		if ( 'phpmail' === $default_id ) {
+			return array( 'provider' => 'phpmail' );
+		}
+
+		if ( ! empty( $default_id ) ) {
+			$connections = get_option( 'sendforce_connections', array() );
+			foreach ( $connections as $conn ) {
+				if ( isset( $conn['id'] ) && $conn['id'] === $default_id ) {
+					return $conn;
+				}
+			}
+		}
+
+		// Legacy fallback — sendforce_settings used to hold SMTP config directly.
+		return $settings;
+	}
+
+	/**
+	 * Render the main dashboard shell.
+	 */
+	public function render_dashboard() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		include SENDFORCE_PLUGIN_DIR . 'admin/partials/dashboard-page.php';
+	}
+
+	/**
+	 * Get dashboard statistics.
+	 *
+	 * @return array
+	 */
+	public static function get_dashboard_stats() {
+		global $wpdb;
+
+		$total_sent = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'sent'"
+		);
+
+		$total_failed = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'failed'"
+		);
+
+		$queue_stats = SendForce_Queue::get_stats();
+		$total_all   = absint( $total_sent ) + absint( $total_failed );
+		$success_pct = $total_all > 0 ? round( ( absint( $total_sent ) / $total_all ) * 100, 1 ) : 0;
+
+		return array(
+			'total_sent'   => absint( $total_sent ),
+			'total_failed' => absint( $total_failed ),
+			'queued'       => $queue_stats['queued'],
+			'success_rate' => $success_pct,
+		);
+	}
+
+	/**
+	 * Get recent email log entries.
+	 *
+	 * @param int $limit Number of entries.
+	 * @return array
+	 */
+	public static function get_recent_emails( $limit = 10 ) {
+		global $wpdb;
+
+		return $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT id, to_email, subject, status, created_at FROM {$wpdb->prefix}sendforce_logs ORDER BY created_at DESC LIMIT %d",
+				$limit
+			)
+		);
+	}
+
+	/**
+	 * Get daily email stats for the last N days.
+	 *
+	 * @param int $days Number of days.
+	 * @return array Array of ['date' => 'Y-m-d', 'label' => 'Mon', 'sent' => N, 'failed' => N].
+	 */
+	public static function get_daily_stats( $days = 7 ) {
+		global $wpdb;
+
+		$results = array();
+
+		for ( $i = $days - 1; $i >= 0; $i-- ) {
+			$date  = gmdate( 'Y-m-d', strtotime( "-{$i} days" ) );
+			// Use short day name for 7 days, short date for longer ranges.
+			$label = $days <= 7
+				? gmdate( 'D', strtotime( "-{$i} days" ) )
+				: gmdate( 'M j', strtotime( "-{$i} days" ) );
+
+			$sent = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'sent' AND DATE(created_at) = %s",
+					$date
+				)
+			);
+
+			$failed = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'failed' AND DATE(created_at) = %s",
+					$date
+				)
+			);
+
+			$results[] = array(
+				'date'   => $date,
+				'label'  => $label,
+				'sent'   => absint( $sent ),
+				'failed' => absint( $failed ),
+			);
+		}
+
+		return $results;
+	}
+
+	/**
+	 * Get totals for the last 7 days.
+	 *
+	 * @return array ['sent' => N, 'failed' => N].
+	 */
+	public static function get_weekly_totals() {
+		global $wpdb;
+
+		$since = gmdate( 'Y-m-d', strtotime( '-7 days' ) );
+
+		$sent = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'sent' AND created_at >= %s",
+				$since
+			)
+		);
+
+		$failed = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'failed' AND created_at >= %s",
+				$since
+			)
+		);
+
+		return array(
+			'sent'   => absint( $sent ),
+			'failed' => absint( $failed ),
+		);
+	}
+
+	/**
+	 * Register the WP Dashboard widget.
+	 */
+	public function register_dashboard_widget() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		wp_add_dashboard_widget(
+			'sendforce_dashboard_widget',
+			__( 'SendForce Mail Relay — Email Stats', 'sendforce-mail-relay' ),
+			array( $this, 'render_dashboard_widget' )
+		);
+
+		// Force widget to the very top of the first (normal) column.
+		global $wp_meta_boxes;
+
+		$widget_id = 'sendforce_dashboard_widget';
+		$widget    = null;
+
+		// Find and remove it from wherever WordPress placed it.
+		foreach ( array( 'high', 'core', 'default', 'low' ) as $priority ) {
+			if ( isset( $wp_meta_boxes['dashboard']['normal'][ $priority ][ $widget_id ] ) ) {
+				$widget = $wp_meta_boxes['dashboard']['normal'][ $priority ][ $widget_id ];
+				unset( $wp_meta_boxes['dashboard']['normal'][ $priority ][ $widget_id ] );
+				break;
+			}
+		}
+
+		// Prepend to the 'high' priority slot so it renders first.
+		if ( $widget ) {
+			if ( ! isset( $wp_meta_boxes['dashboard']['normal']['high'] ) ) {
+				$wp_meta_boxes['dashboard']['normal']['high'] = array();
+			}
+			$wp_meta_boxes['dashboard']['normal']['high'] = array_merge(
+				array( $widget_id => $widget ),
+				$wp_meta_boxes['dashboard']['normal']['high']
+			);
+		}
+
+	}
+
+	/**
+	 * Render the WP Dashboard widget content.
+	 */
+	public function render_dashboard_widget() {
+		$stats   = self::get_dashboard_stats();
+		$log_url = admin_url( 'admin.php?page=sendforce-mail-relay&tab=email-log' );
+		?>
+		<div class="smw-widget">
+			<!-- Range selector -->
+			<div class="smw-header">
+				<div class="smw-legend">
+					<span class="smw-dot smw-dot-sent"></span><?php esc_html_e( 'Sent', 'sendforce-mail-relay' ); ?>
+					<span class="smw-dot smw-dot-failed" style="margin-left:12px;"></span><?php esc_html_e( 'Failed', 'sendforce-mail-relay' ); ?>
+				</div>
+				<select id="smw-range" class="smw-range-select">
+					<option value="7"><?php esc_html_e( 'Last 7 Days', 'sendforce-mail-relay' ); ?></option>
+					<option value="30"><?php esc_html_e( 'Last 30 Days', 'sendforce-mail-relay' ); ?></option>
+					<option value="all"><?php esc_html_e( 'Last 90 Days', 'sendforce-mail-relay' ); ?></option>
+				</select>
+			</div>
+
+			<!-- Chart canvas -->
+			<div class="smw-chart-wrap">
+				<canvas id="smw-chart" height="160"></canvas>
+				<div class="smw-chart-loader" id="smw-loader">
+					<span class="smw-spinner"></span>
+				</div>
+			</div>
+
+			<!-- Footer stats -->
+			<div class="smw-footer">
+				<div class="smw-stat">
+					<span class="smw-stat-num" id="smw-total"><?php echo esc_html( $stats['total_sent'] + $stats['total_failed'] ); ?></span>
+					<span class="smw-stat-lbl"><?php esc_html_e( 'Total', 'sendforce-mail-relay' ); ?></span>
+				</div>
+				<div class="smw-stat-divider"></div>
+				<div class="smw-stat">
+					<span class="smw-stat-num smw-num-sent" id="smw-sent"><?php echo esc_html( $stats['total_sent'] ); ?></span>
+					<span class="smw-stat-lbl"><?php esc_html_e( 'Sent', 'sendforce-mail-relay' ); ?></span>
+				</div>
+				<div class="smw-stat-divider"></div>
+				<div class="smw-stat">
+					<span class="smw-stat-num smw-num-failed" id="smw-failed"><?php echo esc_html( $stats['total_failed'] ); ?></span>
+					<span class="smw-stat-lbl"><?php esc_html_e( 'Failed', 'sendforce-mail-relay' ); ?></span>
+				</div>
+				<div class="smw-stat-divider"></div>
+				<div class="smw-stat">
+					<span class="smw-stat-num smw-num-rate" id="smw-rate"><?php echo esc_html( $stats['success_rate'] ); ?>%</span>
+					<span class="smw-stat-lbl"><?php esc_html_e( 'Success', 'sendforce-mail-relay' ); ?></span>
+				</div>
+			</div>
+
+			<!-- View logs link -->
+			<div class="smw-actions">
+				<a href="<?php echo esc_url( $log_url ); ?>" class="smw-view-link">
+					<?php esc_html_e( 'View Email Logs', 'sendforce-mail-relay' ); ?> &rarr;
+				</a>
+			</div>
+		</div>
+		<?php
+	}
+
+	/**
+	 * AJAX: return chart data for the given date range.
+	 */
+	public function ajax_chart_data() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( 'Unauthorized' );
+		}
+
+		$range = isset( $_POST['range'] ) ? sanitize_text_field( wp_unslash( $_POST['range'] ) ) : '7';
+
+		if ( 'all' === $range ) {
+			$days = 90;
+		} elseif ( '30' === $range ) {
+			$days = 30;
+		} else {
+			$days = 7;
+		}
+
+		$daily  = self::get_daily_stats( $days );
+		$labels = array();
+		$sent   = array();
+		$failed = array();
+
+		foreach ( $daily as $day ) {
+			$labels[] = $day['label'];
+			$sent[]   = $day['sent'];
+			$failed[] = $day['failed'];
+		}
+
+		$total_sent   = array_sum( $sent );
+		$total_failed = array_sum( $failed );
+
+		wp_send_json_success(
+			array(
+				'labels'       => $labels,
+				'sent'         => $sent,
+				'failed'       => $failed,
+				'total'        => $total_sent + $total_failed,
+				'total_sent'   => $total_sent,
+				'total_failed' => $total_failed,
+			)
+		);
+	}
+
+	/**
+	 * Get system info for dashboard.
+	 *
+	 * @return array
+	 */
+	public static function get_system_info() {
+		global $wpdb;
+
+		$settings    = get_option( 'sendforce_settings', array() );
+		$total_logs  = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$next_queue  = wp_next_scheduled( 'sendforce_process_queue' );
+		$next_cleanup = wp_next_scheduled( 'sendforce_cleanup_logs' );
+
+		// Look up the active connection for SMTP host/port/encryption.
+		$connections = get_option( 'sendforce_connections', array() );
+		$default_id  = $settings['default_connection'] ?? '';
+		$active_conn = array();
+		foreach ( $connections as $conn ) {
+			if ( isset( $conn['id'] ) && $conn['id'] === $default_id ) {
+				$active_conn = $conn;
+				break;
+			}
+		}
+
+		return array(
+			'php_version'    => PHP_VERSION,
+			'wp_version'     => get_bloginfo( 'version' ),
+			'smtp_host'      => $active_conn['host'] ?? '',
+			'smtp_port'      => $active_conn['port'] ?? '',
+			'smtp_enc'       => strtoupper( $active_conn['encryption'] ?? 'N/A' ),
+			'queue_enabled'  => ! empty( $settings['queue_enabled'] ),
+			'log_retention'  => $settings['log_retention_days'] ?? 30,
+			'total_logs'     => absint( $total_logs ),
+			'next_queue_run' => $next_queue ? wp_date( 'M j, g:i a', $next_queue ) : __( 'Not scheduled', 'sendforce-mail-relay' ),
+			'next_cleanup'   => $next_cleanup ? wp_date( 'M j, g:i a', $next_cleanup ) : __( 'Not scheduled', 'sendforce-mail-relay' ),
+		);
+	}
+
+	/**
+	 * AJAX: Send test email using wp_mail with proper error capture.
+	 */
+	public function ajax_send_test_email() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+
+		$to = isset( $_POST['to'] ) ? sanitize_email( wp_unslash( $_POST['to'] ) ) : '';
+
+		if ( ! is_email( $to ) ) {
+			wp_send_json_error( __( 'Please enter a valid email address.', 'sendforce-mail-relay' ) );
+		}
+
+		// Block test in simulation mode.
+		$sim_settings = get_option( 'sendforce_settings', array() );
+		if ( ! empty( $sim_settings['simulation_mode'] ) ) {
+			wp_send_json_error( __( 'Simulation mode is active — no emails will be sent. Disable simulation mode in Settings to send test emails.', 'sendforce-mail-relay' ) );
+		}
+
+		// Check if mailer is configured.
+		$active          = $this->get_active_connection_config();
+		$provider        = $active['provider'] ?? 'other';
+		$connection_type = $active['connection_type'] ?? 'smtp';
+
+		if ( 'phpmail' === $provider ) {
+			// PHP Mail — no config required. Allow test to proceed.
+		} elseif ( 'api' === $connection_type && 'other' !== $provider ) {
+			// API mode — check for API key.
+			$decrypted_api_key = SendForce_Mailer::decrypt_password( $active['api_key'] ?? '' );
+			if ( empty( $decrypted_api_key ) ) {
+				wp_send_json_error(
+					sprintf(
+						/* translators: %s: Provider name */
+						__( 'API key is not configured. Please go to Settings, add a connection for %s with the API tab, and enter your API key.', 'sendforce-mail-relay' ),
+						ucfirst( $provider )
+					)
+				);
+			}
+		} else {
+			// SMTP mode — check for host.
+			if ( empty( $active['host'] ) ) {
+				wp_send_json_error( __( 'No email connection is configured. Please go to Settings > Active Email Connections and add a connection first.', 'sendforce-mail-relay' ) );
+			}
+
+			// Verify password decryption works.
+			$decrypted_pass = SendForce_Mailer::decrypt_password( $active['password'] ?? '' );
+			if ( ! empty( $active['auth'] ) && empty( $decrypted_pass ) ) {
+				wp_send_json_error( __( 'SMTP password could not be decrypted. Please re-enter your password in the connection settings and save again.', 'sendforce-mail-relay' ) );
+			}
+		}
+
+		$subject = sprintf(
+			/* translators: %s: Site name */
+			__( 'SendForce Mail Relay Test Email from %s', 'sendforce-mail-relay' ),
+			get_bloginfo( 'name' )
+		);
+
+		$message  = __( 'This is a test email sent by SendForce Mail Relay.', 'sendforce-mail-relay' ) . "\r\n\r\n";
+		$message .= __( 'If you are reading this, your SMTP configuration is working correctly.', 'sendforce-mail-relay' ) . "\r\n\r\n";
+		$message .= sprintf(
+			/* translators: %s: Current date/time */
+			__( 'Sent at: %s', 'sendforce-mail-relay' ),
+			current_time( 'mysql' )
+		);
+
+		// Capture SMTP debug log via phpmailer_init.
+		$debug_log = '';
+
+		$debug_callback = function ( $phpmailer ) use ( &$debug_log ) {
+			$phpmailer->SMTPDebug   = 2; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$phpmailer->Debugoutput = function ( $str ) use ( &$debug_log ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+				$debug_log .= trim( $str ) . "\n";
+			};
+		};
+
+		add_action( 'phpmailer_init', $debug_callback, 99999 );
+
+		// Capture wp_mail_failed error.
+		$mail_error = '';
+		$fail_callback = function ( $wp_error ) use ( &$mail_error ) {
+			$mail_error = $wp_error->get_error_message();
+		};
+		add_action( 'wp_mail_failed', $fail_callback );
+
+		// Send via wp_mail so our phpmailer_init hook configures SMTP.
+		$sent = wp_mail( $to, $subject, $message );
+
+		remove_action( 'phpmailer_init', $debug_callback, 99999 );
+		remove_action( 'wp_mail_failed', $fail_callback );
+
+		if ( $sent ) {
+			$msg = __( 'Test email sent! Check your inbox and spam folder.', 'sendforce-mail-relay' );
+
+			// Check if SMTP was actually used (debug log should contain SMTP conversation).
+			// Skip this warning for API and PHP Mail modes where no SMTP log is expected.
+			if ( empty( $debug_log ) && 'api' !== $connection_type && 'phpmail' !== $provider ) {
+				$msg .= "\n\n" . __( 'WARNING: No SMTP log was captured. Your email may have been sent via PHP mail() instead of SMTP. Check if another plugin is overriding email settings.', 'sendforce-mail-relay' );
+			} elseif ( false === stripos( $debug_log, 'SERVER -> CLIENT' ) && false === stripos( $debug_log, 'SERVER->CLIENT' ) ) {
+				$msg .= "\n\n" . __( 'WARNING: SMTP connection may not have completed properly.', 'sendforce-mail-relay' );
+			} else {
+				// Check authentication.
+				if ( false !== stripos( $debug_log, '235' ) ) {
+					$msg .= "\n" . __( 'SMTP Authentication: OK', 'sendforce-mail-relay' );
+				}
+				// Check if server accepted the message.
+				if ( preg_match( '/250.*(?:OK|queued|Accepted|id=)/i', $debug_log ) ) {
+					$msg .= "\n" . __( 'SMTP Server: Message accepted for delivery', 'sendforce-mail-relay' );
+				}
+			}
+
+			// Append truncated SMTP log.
+			if ( ! empty( $debug_log ) ) {
+				$msg .= "\n\nSMTP Debug Log:" . substr( $debug_log, 0, 1200 );
+			}
+
+			wp_send_json_success( $msg );
+		} else {
+			$msg = ! empty( $mail_error ) ? $mail_error : __( 'wp_mail() returned false.', 'sendforce-mail-relay' );
+
+			if ( ! empty( $debug_log ) ) {
+				$msg .= "\n\nSMTP Debug Log:" . substr( $debug_log, 0, 1200 );
+			}
+
+			wp_send_json_error( $msg );
+		}
+	}
+
+	/**
+	 * AJAX: Get provider configuration.
+	 */
+	public function ajax_get_provider() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+
+		$provider_key = isset( $_POST['provider'] ) ? sanitize_text_field( wp_unslash( $_POST['provider'] ) ) : '';
+		$provider     = SendForce_Providers::get_provider( $provider_key );
+
+		if ( $provider ) {
+			wp_send_json_success( $provider );
+		} else {
+			wp_send_json_error( __( 'Provider not found.', 'sendforce-mail-relay' ) );
+		}
+	}
+
+	/**
+	 * AJAX: View log details.
+	 */
+	public function ajax_view_log() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+
+		$log_id = isset( $_POST['log_id'] ) ? absint( $_POST['log_id'] ) : 0;
+		$log    = SendForce_Logger::get_log( $log_id );
+
+		if ( $log ) {
+			$debug_pretty = '';
+			if ( ! empty( $log->debug_data ) ) {
+				$decoded = json_decode( $log->debug_data, true );
+				$debug_pretty = is_array( $decoded )
+					? wp_json_encode( $decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES )
+					: (string) $log->debug_data;
+			}
+
+			wp_send_json_success(
+				array(
+					'to'          => esc_html( $log->to_email ),
+					'subject'     => esc_html( $log->subject ),
+					'message'     => esc_html( $log->message ),
+					'headers'     => esc_html( $log->headers ),
+					'attachments' => esc_html( $log->attachments ),
+					'status'      => esc_html( $log->status ),
+					'error'       => esc_html( $log->error ),
+					'created_at'  => esc_html( $log->created_at ),
+					// Sent raw — the client renders this via .text() which encodes safely.
+					// Pre-escaping with esc_html() would convert quotes to &quot; and corrupt the JSON view.
+					'debug_data'  => $debug_pretty,
+				)
+			);
+		} else {
+			wp_send_json_error( __( 'Log entry not found.', 'sendforce-mail-relay' ) );
+		}
+	}
+
+	/**
+	 * Sanitize alert settings before saving.
+	 *
+	 * @param array $input Raw input.
+	 * @return array Sanitized.
+	 */
+	public function sanitize_alert_settings( $input ) {
+		$sanitized = array();
+
+		$sanitized['summary_enabled'] = ! empty( $input['summary_enabled'] );
+		$sanitized['summary_emails']  = sanitize_textarea_field( $input['summary_emails'] ?? '' );
+
+		$allowed_days         = array( 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun' );
+		$sanitized['summary_days'] = array();
+
+		if ( ! empty( $input['summary_days'] ) && is_array( $input['summary_days'] ) ) {
+			foreach ( $input['summary_days'] as $day ) {
+				if ( in_array( $day, $allowed_days, true ) ) {
+					$sanitized['summary_days'][] = $day;
+				}
+			}
+		}
+
+		// Preserve existing channel settings (channels are saved via AJAX, not this form).
+		$existing                = get_option( 'sendforce_alerts', array() );
+		$sanitized['channels']   = $existing['channels'] ?? array();
+
+		return $sanitized;
+	}
+
+	/**
+	 * AJAX: Save channel configuration.
+	 */
+	public function ajax_save_channel() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+
+		$channel = isset( $_POST['channel'] ) ? sanitize_text_field( wp_unslash( $_POST['channel'] ) ) : '';
+		$allowed = array( 'telegram', 'slack', 'discord', 'pushover', 'teams', 'google_chat', 'webhook' );
+
+		if ( ! in_array( $channel, $allowed, true ) ) {
+			wp_send_json_error( __( 'Invalid channel.', 'sendforce-mail-relay' ) );
+		}
+
+		$data = array();
+
+		switch ( $channel ) {
+			case 'telegram':
+				$data['bot_token'] = sanitize_text_field( wp_unslash( $_POST['bot_token'] ?? '' ) );
+				$data['chat_id']   = sanitize_text_field( wp_unslash( $_POST['chat_id'] ?? '' ) );
+				break;
+			case 'slack':
+			case 'discord':
+			case 'teams':
+			case 'google_chat':
+			case 'webhook':
+				$data['webhook_url'] = esc_url_raw( wp_unslash( $_POST['webhook_url'] ?? '' ) );
+				break;
+			case 'pushover':
+				$data['user_key']  = sanitize_text_field( wp_unslash( $_POST['user_key'] ?? '' ) );
+				$data['api_token'] = sanitize_text_field( wp_unslash( $_POST['api_token'] ?? '' ) );
+				break;
+		}
+
+		SendForce_Alerts::save_channel_settings( $channel, $data );
+
+		wp_send_json_success( __( 'Channel settings saved.', 'sendforce-mail-relay' ) );
+	}
+
+	/**
+	 * AJAX: Toggle channel enabled state.
+	 */
+	public function ajax_toggle_channel() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+
+		$channel = isset( $_POST['channel'] ) ? sanitize_text_field( wp_unslash( $_POST['channel'] ) ) : '';
+		$allowed = array( 'telegram', 'slack', 'discord', 'pushover', 'teams', 'google_chat', 'webhook' );
+
+		if ( ! in_array( $channel, $allowed, true ) ) {
+			wp_send_json_error( __( 'Invalid channel.', 'sendforce-mail-relay' ) );
+		}
+
+		$enabled = ! empty( $_POST['enabled'] ) && 'true' === sanitize_text_field( wp_unslash( $_POST['enabled'] ) );
+
+		SendForce_Alerts::save_channel_settings( $channel, array( 'enabled' => $enabled ) );
+
+		wp_send_json_success(
+			array(
+				'enabled' => $enabled,
+				'message' => $enabled
+					? __( 'Channel enabled.', 'sendforce-mail-relay' )
+					: __( 'Channel disabled.', 'sendforce-mail-relay' ),
+			)
+		);
+	}
+
+	/**
+	 * AJAX: Send a test alert via a channel.
+	 */
+	public function ajax_send_test_alert() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+
+		$channel = isset( $_POST['channel'] ) ? sanitize_text_field( wp_unslash( $_POST['channel'] ) ) : '';
+		$allowed = array( 'telegram', 'slack', 'discord', 'pushover', 'teams', 'google_chat', 'webhook' );
+
+		if ( ! in_array( $channel, $allowed, true ) ) {
+			wp_send_json_error( __( 'Invalid channel.', 'sendforce-mail-relay' ) );
+		}
+
+		// Build channel settings from live POST values (what the user has in the modal right now).
+		// Fall back to saved DB values for any field not posted.
+		$saved_settings   = SendForce_Alerts::get_alerts_settings();
+		$saved_channel    = $saved_settings['channels'][ $channel ] ?? array();
+		$channel_settings = array();
+
+		switch ( $channel ) {
+			case 'telegram':
+				$channel_settings['bot_token'] = isset( $_POST['bot_token'] ) && '' !== $_POST['bot_token']
+					? sanitize_text_field( wp_unslash( $_POST['bot_token'] ) )
+					: ( $saved_channel['bot_token'] ?? '' );
+				$channel_settings['chat_id']   = isset( $_POST['chat_id'] ) && '' !== $_POST['chat_id']
+					? sanitize_text_field( wp_unslash( $_POST['chat_id'] ) )
+					: ( $saved_channel['chat_id'] ?? '' );
+				break;
+			case 'slack':
+			case 'discord':
+			case 'teams':
+			case 'google_chat':
+			case 'webhook':
+				$channel_settings['webhook_url'] = isset( $_POST['webhook_url'] ) && '' !== $_POST['webhook_url']
+					? esc_url_raw( wp_unslash( $_POST['webhook_url'] ) )
+					: ( $saved_channel['webhook_url'] ?? '' );
+				break;
+			case 'pushover':
+				$channel_settings['user_key']  = isset( $_POST['user_key'] ) && '' !== $_POST['user_key']
+					? sanitize_text_field( wp_unslash( $_POST['user_key'] ) )
+					: ( $saved_channel['user_key'] ?? '' );
+				$channel_settings['api_token'] = isset( $_POST['api_token'] ) && '' !== $_POST['api_token']
+					? sanitize_text_field( wp_unslash( $_POST['api_token'] ) )
+					: ( $saved_channel['api_token'] ?? '' );
+				break;
+		}
+
+		// Now validate that the resolved credentials are not empty.
+		switch ( $channel ) {
+			case 'telegram':
+				if ( empty( $channel_settings['bot_token'] ) || empty( $channel_settings['chat_id'] ) ) {
+					wp_send_json_error( __( 'Please enter your Bot Token and Chat ID before sending a test.', 'sendforce-mail-relay' ) );
+				}
+				break;
+			case 'slack':
+			case 'discord':
+			case 'teams':
+			case 'google_chat':
+			case 'webhook':
+				if ( empty( $channel_settings['webhook_url'] ) ) {
+					wp_send_json_error( __( 'Please enter a Webhook URL before sending a test.', 'sendforce-mail-relay' ) );
+				}
+				break;
+			case 'pushover':
+				if ( empty( $channel_settings['user_key'] ) || empty( $channel_settings['api_token'] ) ) {
+					wp_send_json_error( __( 'Please enter your User Key and API Token before sending a test.', 'sendforce-mail-relay' ) );
+				}
+				break;
+		}
+
+		$test_message = sprintf(
+			/* translators: 1: site name, 2: channel name */
+			__( '[SendForce Mail Relay] Test notification from %1$s via %2$s — your alert channel is working correctly!', 'sendforce-mail-relay' ),
+			get_bloginfo( 'name' ),
+			ucfirst( str_replace( '_', ' ', $channel ) )
+		);
+
+		$alerts = new SendForce_Alerts();
+		$sent   = false;
+
+		switch ( $channel ) {
+			case 'telegram':
+				$sent = $alerts->notify_telegram( $channel_settings, $test_message );
+				break;
+			case 'slack':
+				$sent = $alerts->notify_slack( $channel_settings, $test_message );
+				break;
+			case 'discord':
+				$sent = $alerts->notify_discord( $channel_settings, $test_message );
+				break;
+			case 'pushover':
+				$sent = $alerts->notify_pushover( $channel_settings, $test_message );
+				break;
+			case 'teams':
+				$sent = $alerts->notify_teams( $channel_settings, $test_message );
+				break;
+			case 'google_chat':
+				$sent = $alerts->notify_google_chat( $channel_settings, $test_message );
+				break;
+			case 'webhook':
+				$sent = $alerts->notify_webhook( $channel_settings, $test_message );
+				break;
+		}
+
+		if ( $sent ) {
+			wp_send_json_success( __( 'Test alert sent successfully! Check the channel for the message.', 'sendforce-mail-relay' ) );
+		} else {
+			wp_send_json_error( __( 'Failed to deliver the test alert. Please double-check your credentials and try again.', 'sendforce-mail-relay' ) );
+		}
+	}
+
+	/**
+	 * AJAX: Save (create or update) a connection in sendforce_connections.
+	 */
+	public function ajax_save_connection() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+
+		$conn_id     = sanitize_text_field( wp_unslash( $_POST['conn_id'] ?? '' ) );
+		$connections = get_option( 'sendforce_connections', array() );
+
+		$raw_conn_type   = sanitize_text_field( wp_unslash( $_POST['connection_type'] ?? 'smtp' ) );
+		$raw_encryption  = sanitize_text_field( wp_unslash( $_POST['encryption'] ?? 'tls' ) );
+		$raw_mg_region   = sanitize_text_field( wp_unslash( $_POST['mailgun_region'] ?? 'us' ) );
+		$raw_ses_region  = sanitize_text_field( wp_unslash( $_POST['ses_region'] ?? 'us-east-1' ) );
+
+		$data = array(
+			'label'                => sanitize_text_field( wp_unslash( $_POST['label'] ?? '' ) ),
+			'provider'             => sanitize_text_field( wp_unslash( $_POST['provider'] ?? 'other' ) ),
+			'connection_type'      => in_array( $raw_conn_type, array( 'smtp', 'api' ), true ) ? $raw_conn_type : 'smtp',
+			'host'                 => sanitize_text_field( wp_unslash( $_POST['host'] ?? '' ) ),
+			'port'                 => absint( $_POST['port'] ?? 587 ),
+			'encryption'           => in_array( $raw_encryption, array( 'none', 'ssl', 'tls' ), true ) ? $raw_encryption : 'tls',
+			'auth'                 => ! empty( $_POST['auth'] ) && 'true' === sanitize_text_field( wp_unslash( $_POST['auth'] ) ),
+			'username'             => sanitize_text_field( wp_unslash( $_POST['username'] ?? '' ) ),
+			'ses_region'           => $raw_ses_region,
+			'ses_access_key'       => sanitize_text_field( wp_unslash( $_POST['ses_access_key'] ?? '' ) ),
+			'mailgun_domain'       => sanitize_text_field( wp_unslash( $_POST['mailgun_domain'] ?? '' ) ),
+			'mailgun_region'       => in_array( $raw_mg_region, array( 'us', 'eu' ), true ) ? $raw_mg_region : 'us',
+			'smtpcom_channel'      => sanitize_text_field( wp_unslash( $_POST['smtpcom_channel'] ?? '' ) ),
+			'socketlabs_server_id' => sanitize_text_field( wp_unslash( $_POST['socketlabs_server_id'] ?? '' ) ),
+			'outlook_tenant_id'    => sanitize_text_field( wp_unslash( $_POST['outlook_tenant_id'] ?? '' ) ),
+			'outlook_client_id'    => sanitize_text_field( wp_unslash( $_POST['outlook_client_id'] ?? '' ) ),
+			'gmail_client_id'      => sanitize_text_field( wp_unslash( $_POST['gmail_client_id'] ?? '' ) ),
+		);
+
+		$new_password = sanitize_text_field( wp_unslash( $_POST['password'] ?? '' ) );
+		$new_api_key  = sanitize_text_field( wp_unslash( $_POST['api_key'] ?? '' ) );
+
+		if ( empty( $conn_id ) ) {
+			// New connection.
+			$data['id']       = 'conn_' . substr( md5( uniqid( '', true ) ), 0, 12 );
+			$data['password'] = ! empty( $new_password ) ? SendForce_Mailer::encrypt_password( $new_password ) : '';
+			$data['api_key']  = ! empty( $new_api_key ) ? SendForce_Mailer::encrypt_password( $new_api_key ) : '';
+			$connections[]    = $data;
+		} else {
+			// Update existing.
+			$found = false;
+			foreach ( $connections as &$conn ) {
+				if ( isset( $conn['id'] ) && $conn['id'] === $conn_id ) {
+					$data['id']       = $conn_id;
+					$data['password'] = ! empty( $new_password ) ? SendForce_Mailer::encrypt_password( $new_password ) : ( $conn['password'] ?? '' );
+					$data['api_key']  = ! empty( $new_api_key ) ? SendForce_Mailer::encrypt_password( $new_api_key ) : ( $conn['api_key'] ?? '' );
+					$conn             = $data;
+					$found            = true;
+					break;
+				}
+			}
+			unset( $conn );
+
+			if ( ! $found ) {
+				wp_send_json_error( __( 'Connection not found.', 'sendforce-mail-relay' ) );
+			}
+		}
+
+		update_option( 'sendforce_connections', $connections );
+
+		// Auto-set as default connection if none is configured yet.
+		$settings         = get_option( 'sendforce_settings', array() );
+		$auto_set_default = false;
+		if ( empty( $settings['default_connection'] ) ) {
+			$settings['default_connection'] = $data['id'];
+			update_option( 'sendforce_settings', $settings );
+			$auto_set_default = true;
+		}
+
+		$provider_info  = SendForce_Providers::get_provider( $data['provider'] );
+		$provider_label = $provider_info ? $provider_info['label'] : ucfirst( $data['provider'] );
+
+		wp_send_json_success(
+			array(
+				'id'                => $data['id'],
+				'label'             => $data['label'],
+				'provider'          => $data['provider'],
+				'provider_label'    => $provider_label,
+				'connection_type'   => strtoupper( $data['connection_type'] ),
+				'has_password'      => ! empty( $data['password'] ),
+				'has_api_key'       => ! empty( $data['api_key'] ),
+				'auto_set_default'  => $auto_set_default,
+			)
+		);
+	}
+
+	/**
+	 * AJAX: Delete a connection from sendforce_connections.
+	 */
+	public function ajax_delete_connection() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+
+		$conn_id     = sanitize_text_field( wp_unslash( $_POST['conn_id'] ?? '' ) );
+		$connections = get_option( 'sendforce_connections', array() );
+		$connections = array_values(
+			array_filter(
+				$connections,
+				function ( $c ) use ( $conn_id ) {
+					return isset( $c['id'] ) && $c['id'] !== $conn_id;
+				}
+			)
+		);
+		update_option( 'sendforce_connections', $connections );
+
+		// If the deleted connection was set as default or fallback, clear it.
+		$settings = get_option( 'sendforce_settings', array() );
+		$changed  = false;
+		if ( ( $settings['default_connection'] ?? '' ) === $conn_id ) {
+			$settings['default_connection'] = '';
+			$changed                        = true;
+		}
+		if ( ( $settings['fallback_connection'] ?? '' ) === $conn_id ) {
+			$settings['fallback_connection'] = '';
+			$changed                         = true;
+		}
+		if ( $changed ) {
+			update_option( 'sendforce_settings', $settings );
+		}
+
+		wp_send_json_success( __( 'Connection deleted.', 'sendforce-mail-relay' ) );
+	}
+
+	/**
+	 * Add settings link to plugins page.
+	 *
+	 * @param array $links Existing plugin links.
+	 * @return array
+	 */
+	public function add_settings_link( $links ) {
+		$settings_link = sprintf(
+			'<a href="%s">%s</a>',
+			admin_url( 'admin.php?page=sendforce-mail-relay' ),
+			__( 'Settings', 'sendforce-mail-relay' )
+		);
+		array_unshift( $links, $settings_link );
+		return $links;
+	}
+
+	/**
+	 * AJAX: return system / debug info JSON for the "Copy debug info" button.
+	 */
+	public function ajax_sysinfo() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+		wp_send_json_success(
+			array(
+				'json' => SendForce_Sysinfo::collect(),
+				'text' => SendForce_Sysinfo::as_text(),
+			)
+		);
+	}
+
+	/**
+	 * Stream the email log as CSV or JSON. Honors current filter parameters
+	 * (status, search, date range) so admins can export exactly what they see.
+	 */
+	public function handle_export_logs() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Unauthorized.', 'sendforce-mail-relay' ), 403 );
+		}
+		check_admin_referer( 'sendforce_export_logs' );
+
+		$format = isset( $_GET['format'] ) ? sanitize_key( wp_unslash( $_GET['format'] ) ) : 'csv';
+		if ( ! in_array( $format, array( 'csv', 'json' ), true ) ) {
+			$format = 'csv';
+		}
+
+		$args = array(
+			'per_page'  => 10000,
+			'page'      => 1,
+			'status'    => isset( $_GET['status'] ) ? sanitize_text_field( wp_unslash( $_GET['status'] ) ) : '',
+			'search'    => isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '',
+			'date_from' => isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : '',
+			'date_to'   => isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : '',
+			'orderby'   => 'created_at',
+			'order'     => 'DESC',
+		);
+
+		$result   = SendForce_Logger::get_logs( $args );
+		$items    = $result['items'];
+		$filename = 'sendforce-logs-' . gmdate( 'Y-m-d-His' );
+
+		nocache_headers();
+
+		if ( 'json' === $format ) {
+			header( 'Content-Type: application/json; charset=utf-8' );
+			header( 'Content-Disposition: attachment; filename="' . $filename . '.json"' );
+			echo wp_json_encode( $items, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON download body, must not be HTML-escaped.
+			exit;
+		}
+
+		// CSV.
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="' . $filename . '.csv"' );
+
+		$columns = array( 'id', 'created_at', 'status', 'to_email', 'subject', 'error', 'headers', 'attachments' );
+		$out     = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streaming download to client; WP_Filesystem is not appropriate.
+		fputcsv( $out, $columns, ',', '"', '\\' );
+		foreach ( $items as $row ) {
+			$line = array();
+			foreach ( $columns as $col ) {
+				$value  = isset( $row->$col ) ? (string) $row->$col : '';
+				$line[] = self::csv_safe( $value );
+			}
+			fputcsv( $out, $line, ',', '"', '\\' );
+		}
+		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Pair with fopen above.
+		exit;
+	}
+
+	/**
+	 * Defuse spreadsheet formula injection by prefixing cells whose first
+	 * character would otherwise be interpreted as a formula by Excel/Sheets.
+	 *
+	 * @param string $value Cell value.
+	 * @return string
+	 */
+	private static function csv_safe( $value ) {
+		if ( '' === $value ) {
+			return $value;
+		}
+		$first = $value[0];
+		if ( in_array( $first, array( '=', '+', '-', '@', "\t", "\r" ), true ) ) {
+			return "'" . $value;
+		}
+		return $value;
+	}
+}

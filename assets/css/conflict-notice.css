@@ -1,0 +1,19 @@
+/**
+ * Conflict-detection admin notice styles.
+ * Loaded only when the notice is rendered (see SendForce_Admin::show_conflict_notice).
+ */
+.sendforce-conflict-notice{background:#fff;border-left:4px solid #F59E0B;border-radius:0 8px 8px 0;box-shadow:0 2px 12px rgba(0,0,0,.08);margin:20px 20px 0 2px;padding:0;}
+.sendforce-conflict-notice-inner{display:flex;align-items:flex-start;gap:14px;padding:16px 18px;}
+.sendforce-conflict-icon{flex-shrink:0;color:#F59E0B;margin-top:1px;}
+.sendforce-conflict-content{flex:1;min-width:0;}
+.sendforce-conflict-title{font-weight:600;color:#1E293B;margin:0 0 8px;font-size:14px;}
+.sendforce-conflict-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;}
+.sendforce-conflict-list li{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:#475569;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;padding:7px 12px;}
+.sendforce-conflict-list li strong{color:#1E293B;}
+.sendforce-conflict-actions{display:flex;align-items:center;gap:10px;flex-shrink:0;margin-left:12px;}
+.sendforce-conflict-deactivate{color:#EF4444;font-weight:600;font-size:12px;text-decoration:none;border:1px solid #FECACA;border-radius:4px;padding:3px 10px;background:#FEF2F2;transition:background .15s;}
+.sendforce-conflict-deactivate:hover{background:#FEE2E2;color:#DC2626;}
+.sendforce-conflict-dismiss-one{background:none;border:none;cursor:pointer;color:#94A3B8;padding:2px;border-radius:4px;line-height:1;display:inline-flex;align-items:center;justify-content:center;transition:color .15s;}
+.sendforce-conflict-dismiss-one:hover{color:#475569;}
+.sendforce-conflict-close{flex-shrink:0;background:none;border:none;cursor:pointer;color:#94A3B8;padding:2px;border-radius:4px;line-height:1;transition:color .15s;align-self:flex-start;margin-top:2px;}
+.sendforce-conflict-close:hover{color:#475569;}

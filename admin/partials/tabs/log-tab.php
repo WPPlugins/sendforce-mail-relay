@@ -1,0 +1,291 @@
+<?php
+/**
+ * Email log tab template — custom table (no WP_List_Table).
+ *
+ * @package SendForce
+ */
+
+// If this file is called directly, abort.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+$sendforce_page_num = isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+$status    = isset( $_GET['status'] ) ? sanitize_text_field( wp_unslash( $_GET['status'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+$search    = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+$sendforce_date_from = isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+$sendforce_date_to   = isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+// Validate date format (YYYY-MM-DD).
+$sendforce_date_from = ( $sendforce_date_from && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $sendforce_date_from ) ) ? $sendforce_date_from : '';
+$sendforce_date_to   = ( $sendforce_date_to && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $sendforce_date_to ) ) ? $sendforce_date_to : '';
+
+$per_page          = 20;
+$sendforce_log_data = SendForce_Logger::get_logs(
+	array(
+		'page'      => $sendforce_page_num,
+		'per_page'  => $per_page,
+		'status'    => $status,
+		'search'    => $search,
+		'date_from' => $sendforce_date_from,
+		'date_to'   => $sendforce_date_to,
+		'orderby'   => 'created_at',
+		'order'     => 'DESC',
+	)
+);
+
+$sendforce_items       = $sendforce_log_data['items'];
+$sendforce_total       = $sendforce_log_data['total'];
+$sendforce_total_pages = ceil( $sendforce_total / $per_page );
+$sendforce_base_url    = admin_url( 'admin.php?page=sendforce-mail-relay&tab=email-log' );
+$sendforce_date_query  = ( $sendforce_date_from ? '&date_from=' . rawurlencode( $sendforce_date_from ) : '' ) . ( $sendforce_date_to ? '&date_to=' . rawurlencode( $sendforce_date_to ) : '' ) . ( $search ? '&s=' . rawurlencode( $search ) : '' );
+$sendforce_has_filters = $search || $sendforce_date_from || $sendforce_date_to;
+
+// Count by status.
+global $wpdb;
+$sendforce_total_all    = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+$sendforce_total_sent   = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'sent'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+$sendforce_total_failed = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'failed'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+?>
+
+<?php
+$sendforce_export_base = wp_nonce_url(
+	add_query_arg(
+		array_filter(
+			array(
+				'action'    => 'sendforce_export_logs',
+				'status'    => $status,
+				's'         => $search,
+				'date_from' => $sendforce_date_from,
+				'date_to'   => $sendforce_date_to,
+			)
+		),
+		admin_url( 'admin-post.php' )
+	),
+	'sendforce_export_logs'
+);
+?>
+<div class="sendforce-page-header">
+	<div>
+		<h1><?php esc_html_e( 'Email Log', 'sendforce-mail-relay' ); ?></h1>
+		<p class="sendforce-subtitle"><?php esc_html_e( 'View all emails sent from your WordPress site', 'sendforce-mail-relay' ); ?></p>
+	</div>
+	<div class="sendforce-page-header-actions">
+		<a href="<?php echo esc_url( add_query_arg( 'format', 'csv', $sendforce_export_base ) ); ?>" class="sendforce-btn sendforce-btn-sm sendforce-btn-outline">
+			<span class="dashicons dashicons-download"></span>
+			<?php esc_html_e( 'Export CSV', 'sendforce-mail-relay' ); ?>
+		</a>
+		<a href="<?php echo esc_url( add_query_arg( 'format', 'json', $sendforce_export_base ) ); ?>" class="sendforce-btn sendforce-btn-sm sendforce-btn-outline">
+			<span class="dashicons dashicons-media-code"></span>
+			<?php esc_html_e( 'Export JSON', 'sendforce-mail-relay' ); ?>
+		</a>
+	</div>
+</div>
+
+<div class="sendforce-card">
+	<div class="sendforce-card-header sendforce-log-header">
+		<div class="sendforce-filter-tabs">
+			<a href="<?php echo esc_url( $sendforce_base_url . $sendforce_date_query ); ?>" class="sendforce-filter-tab <?php echo empty( $status ) ? 'active' : ''; ?>">
+				<?php esc_html_e( 'All', 'sendforce-mail-relay' ); ?> (<?php echo esc_html( $sendforce_total_all ); ?>)
+			</a>
+			<a href="<?php echo esc_url( $sendforce_base_url . '&status=sent' . $sendforce_date_query ); ?>" class="sendforce-filter-tab <?php echo 'sent' === $status ? 'active' : ''; ?>">
+				<?php esc_html_e( 'Sent', 'sendforce-mail-relay' ); ?> (<?php echo esc_html( $sendforce_total_sent ); ?>)
+			</a>
+			<a href="<?php echo esc_url( $sendforce_base_url . '&status=failed' . $sendforce_date_query ); ?>" class="sendforce-filter-tab <?php echo 'failed' === $status ? 'active' : ''; ?>">
+				<?php esc_html_e( 'Failed', 'sendforce-mail-relay' ); ?> (<?php echo esc_html( $sendforce_total_failed ); ?>)
+			</a>
+		</div>
+	</div>
+
+	<!-- Filter bar: keyword + date range -->
+	<form method="get" class="sendforce-log-filter-bar">
+		<input type="hidden" name="page" value="sendforce-mail-relay" />
+		<input type="hidden" name="tab" value="email-log" />
+		<?php if ( $status ) : ?>
+			<input type="hidden" name="status" value="<?php echo esc_attr( $status ); ?>" />
+		<?php endif; ?>
+
+		<div class="sendforce-log-filter-fields">
+			<!-- Keyword search -->
+			<div class="sendforce-log-filter-group">
+				<label class="sendforce-log-filter-label" for="sendforce_log_search">
+					<span class="dashicons dashicons-search"></span>
+					<?php esc_html_e( 'Keyword', 'sendforce-mail-relay' ); ?>
+				</label>
+				<input
+					type="search"
+					id="sendforce_log_search"
+					name="s"
+					value="<?php echo esc_attr( $search ); ?>"
+					class="sendforce-input sendforce-log-filter-input"
+					placeholder="<?php esc_attr_e( 'Email or subject...', 'sendforce-mail-relay' ); ?>"
+				/>
+			</div>
+
+			<!-- Date From -->
+			<div class="sendforce-log-filter-group">
+				<label class="sendforce-log-filter-label" for="sendforce_date_from">
+					<span class="dashicons dashicons-calendar-alt"></span>
+					<?php esc_html_e( 'From Date', 'sendforce-mail-relay' ); ?>
+				</label>
+				<input
+					type="date"
+					id="sendforce_date_from"
+					name="date_from"
+					value="<?php echo esc_attr( $sendforce_date_from ); ?>"
+					class="sendforce-input sendforce-log-filter-input sendforce-date-input"
+					max="<?php echo esc_attr( gmdate( 'Y-m-d' ) ); ?>"
+				/>
+			</div>
+
+			<!-- Date To -->
+			<div class="sendforce-log-filter-group">
+				<label class="sendforce-log-filter-label" for="sendforce_date_to">
+					<span class="dashicons dashicons-calendar-alt"></span>
+					<?php esc_html_e( 'To Date', 'sendforce-mail-relay' ); ?>
+				</label>
+				<input
+					type="date"
+					id="sendforce_date_to"
+					name="date_to"
+					value="<?php echo esc_attr( $sendforce_date_to ); ?>"
+					class="sendforce-input sendforce-log-filter-input sendforce-date-input"
+					max="<?php echo esc_attr( gmdate( 'Y-m-d' ) ); ?>"
+				/>
+			</div>
+
+			<!-- Action buttons -->
+			<div class="sendforce-log-filter-actions">
+				<button type="submit" class="sendforce-btn sendforce-btn-primary sendforce-btn-sm">
+					<span class="dashicons dashicons-search"></span>
+					<?php esc_html_e( 'Filter', 'sendforce-mail-relay' ); ?>
+				</button>
+				<?php if ( $sendforce_has_filters || $status ) : ?>
+					<a href="<?php echo esc_url( $sendforce_base_url . ( $status ? '&status=' . rawurlencode( $status ) : '' ) ); ?>" class="sendforce-btn sendforce-btn-sm sendforce-btn-outline">
+						<?php esc_html_e( 'Clear', 'sendforce-mail-relay' ); ?>
+					</a>
+				<?php endif; ?>
+			</div>
+		</div>
+
+		<?php if ( $sendforce_has_filters ) : ?>
+			<div class="sendforce-active-filters">
+				<?php if ( $search ) : ?>
+					<span class="sendforce-active-filter-chip">
+						<?php esc_html_e( 'Keyword:', 'sendforce-mail-relay' ); ?> <strong><?php echo esc_html( $search ); ?></strong>
+					</span>
+				<?php endif; ?>
+				<?php if ( $sendforce_date_from ) : ?>
+					<span class="sendforce-active-filter-chip">
+						<?php esc_html_e( 'From:', 'sendforce-mail-relay' ); ?> <strong><?php echo esc_html( wp_date( 'M j, Y', strtotime( $sendforce_date_from ) ) ); ?></strong>
+					</span>
+				<?php endif; ?>
+				<?php if ( $sendforce_date_to ) : ?>
+					<span class="sendforce-active-filter-chip">
+						<?php esc_html_e( 'To:', 'sendforce-mail-relay' ); ?> <strong><?php echo esc_html( wp_date( 'M j, Y', strtotime( $sendforce_date_to ) ) ); ?></strong>
+					</span>
+				<?php endif; ?>
+				<span class="sendforce-text-muted sendforce-filter-result-count">
+					<?php /* translators: %d: number of results */ ?>
+					<?php echo esc_html( sprintf( _n( '%d result', '%d results', $sendforce_total, 'sendforce-mail-relay' ), $sendforce_total ) ); ?>
+				</span>
+			</div>
+		<?php endif; ?>
+	</form>
+
+	<?php if ( empty( $sendforce_items ) ) : ?>
+		<div class="sendforce-empty-state">
+			<span class="dashicons dashicons-email"></span>
+			<p><?php esc_html_e( 'No email logs found.', 'sendforce-mail-relay' ); ?></p>
+		</div>
+	<?php else : ?>
+		<!-- Bulk delete form -->
+		<form method="post" id="sendforce-log-bulk-form">
+			<?php wp_nonce_field( 'sendforce_log_bulk', 'sendforce_log_nonce' ); ?>
+			<input type="hidden" name="sendforce_log_action" value="delete" />
+
+			<div class="sendforce-table-wrap">
+				<table class="sendforce-table">
+					<thead>
+						<tr>
+							<th class="sendforce-th-cb"><input type="checkbox" id="sendforce-check-all" /></th>
+							<th><?php esc_html_e( 'Recipient', 'sendforce-mail-relay' ); ?></th>
+							<th><?php esc_html_e( 'Subject', 'sendforce-mail-relay' ); ?></th>
+							<th><?php esc_html_e( 'Status', 'sendforce-mail-relay' ); ?></th>
+							<th><?php esc_html_e( 'Date', 'sendforce-mail-relay' ); ?></th>
+							<th><?php esc_html_e( 'Actions', 'sendforce-mail-relay' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $sendforce_items as $sendforce_item ) : ?>
+							<tr>
+								<td class="sendforce-td-cb"><input type="checkbox" name="log_ids[]" value="<?php echo absint( $sendforce_item->id ); ?>" /></td>
+								<td class="sendforce-td-email"><?php echo esc_html( $sendforce_item->to_email ); ?></td>
+								<td><?php echo esc_html( wp_trim_words( $sendforce_item->subject, 8 ) ); ?></td>
+								<td>
+									<span class="sendforce-badge sendforce-badge-<?php echo esc_attr( $sendforce_item->status ); ?>">
+										<?php echo esc_html( ucfirst( $sendforce_item->status ) ); ?>
+									</span>
+								</td>
+								<td class="sendforce-td-date">
+									<?php
+									echo esc_html(
+										wp_date(
+											'M j, Y g:i a',
+											strtotime( $sendforce_item->created_at )
+										)
+									);
+									?>
+								</td>
+								<td class="sendforce-td-actions">
+									<button type="button" class="sendforce-btn sendforce-btn-xs sendforce-btn-outline sendforce-view-log" data-log-id="<?php echo absint( $sendforce_item->id ); ?>">
+										<span class="dashicons dashicons-visibility"></span>
+									</button>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
+
+			<!-- Bulk actions bar -->
+			<div class="sendforce-bulk-bar">
+				<button type="button" id="sendforce-bulk-delete-logs" class="sendforce-btn sendforce-btn-sm sendforce-btn-danger">
+					<span class="dashicons dashicons-trash"></span>
+					<?php esc_html_e( 'Delete Selected', 'sendforce-mail-relay' ); ?>
+				</button>
+				<span class="sendforce-text-muted"><?php echo esc_html( sprintf( '%d item(s)', $sendforce_total ) ); ?></span>
+			</div>
+		</form>
+
+		<?php if ( $sendforce_total_pages > 1 ) : ?>
+			<div class="sendforce-pagination">
+				<?php
+				$sendforce_paginate_base = add_query_arg(
+					array_filter(
+						array(
+							'paged'     => '%#%',
+							'status'    => $status,
+							's'         => $search,
+							'date_from' => $sendforce_date_from,
+							'date_to'   => $sendforce_date_to,
+						)
+					)
+				);
+				echo wp_kses_post(
+					paginate_links(
+						array(
+							'base'      => $sendforce_paginate_base,
+							'format'    => '',
+							'prev_text' => '&laquo;',
+							'next_text' => '&raquo;',
+							'total'     => $sendforce_total_pages,
+							'current'   => $sendforce_page_num,
+						)
+					)
+				);
+				?>
+			</div>
+		<?php endif; ?>
+	<?php endif; ?>
+</div>

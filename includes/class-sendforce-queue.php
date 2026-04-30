@@ -1,0 +1,330 @@
+<?php
+/**
+ * Email queue and retry handler.
+ *
+ * @package SendForce
+ */
+
+// If this file is called directly, abort.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class SendForce_Queue
+ *
+ * Handles email queuing and retry logic.
+ */
+class SendForce_Queue {
+
+	/**
+	 * Whether we are currently processing the queue (prevents recursion).
+	 *
+	 * @var bool
+	 */
+	private static $processing = false;
+
+	/**
+	 * Initialize queue hooks.
+	 */
+	public function init() {
+		$settings = get_option( 'sendforce_settings', array() );
+
+		if ( ! empty( $settings['queue_enabled'] ) ) {
+			add_filter( 'pre_wp_mail', array( $this, 'intercept_mail' ), 10, 2 );
+		}
+
+		// Process queue on cron.
+		add_action( 'sendforce_process_queue', array( $this, 'process_queue' ) );
+	}
+
+	/**
+	 * Intercept wp_mail calls and queue them instead of sending immediately.
+	 *
+	 * @param null|bool $return Short-circuit return value.
+	 * @param array     $atts   The wp_mail arguments.
+	 * @return bool|null Null to proceed normally, or true to short-circuit.
+	 */
+	public function intercept_mail( $return, $atts ) {
+		// Don't intercept if we're processing the queue.
+		if ( self::$processing ) {
+			return null;
+		}
+
+		// If another filter (e.g. API mailer) already handled the email, don't queue it.
+		if ( null !== $return ) {
+			return $return;
+		}
+
+		$this->add_to_queue( $atts );
+		return true; // Short-circuit wp_mail.
+	}
+
+	/**
+	 * Add an email to the queue.
+	 *
+	 * @param array $atts The wp_mail arguments.
+	 * @return int|false Insert ID or false on failure.
+	 */
+	public function add_to_queue( $atts ) {
+		global $wpdb;
+
+		$settings     = get_option( 'sendforce_settings', array() );
+		$max_attempts = isset( $settings['max_attempts'] ) ? absint( $settings['max_attempts'] ) : 3;
+
+		$to = isset( $atts['to'] ) ? $atts['to'] : '';
+		if ( is_array( $to ) ) {
+			$to = implode( ', ', $to );
+		}
+
+		$headers = isset( $atts['headers'] ) ? $atts['headers'] : '';
+		if ( is_array( $headers ) ) {
+			$headers = implode( "\n", $headers );
+		}
+
+		$attachments = isset( $atts['attachments'] ) ? $atts['attachments'] : array();
+		if ( is_array( $attachments ) ) {
+			$attachments = wp_json_encode( $attachments );
+		}
+
+		$result = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prefix . 'sendforce_queue',
+			array(
+				'to_email'      => $to,
+				'subject'       => isset( $atts['subject'] ) ? $atts['subject'] : '',
+				'message'       => isset( $atts['message'] ) ? $atts['message'] : '',
+				'headers'       => $headers,
+				'attachments'   => $attachments,
+				'status'        => 'queued',
+				'attempts'      => 0,
+				'max_attempts'  => $max_attempts,
+				'error'         => '',
+				'created_at'    => current_time( 'mysql' ),
+				'next_retry_at' => current_time( 'mysql' ),
+			),
+			array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s', '%s' )
+		);
+
+		return $result ? $wpdb->insert_id : false;
+	}
+
+	/**
+	 * Process the email queue.
+	 */
+	public function process_queue() {
+		global $wpdb;
+
+		if ( self::$processing ) {
+			return;
+		}
+
+		self::$processing = true;
+
+		$settings   = get_option( 'sendforce_settings', array() );
+		$batch_size = isset( $settings['batch_size'] ) ? absint( $settings['batch_size'] ) : 50;
+		$now        = current_time( 'mysql' );
+
+		$emails = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT * FROM {$wpdb->prefix}sendforce_queue
+				WHERE status IN ('queued', 'failed')
+				AND attempts < max_attempts
+				AND next_retry_at <= %s
+				ORDER BY created_at ASC
+				LIMIT %d",
+				$now,
+				$batch_size
+			)
+		);
+
+		if ( empty( $emails ) ) {
+			self::$processing = false;
+			return;
+		}
+
+		foreach ( $emails as $email ) {
+			// Mark as processing.
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$wpdb->prefix . 'sendforce_queue',
+				array( 'status' => 'processing' ),
+				array( 'id' => $email->id ),
+				array( '%s' ),
+				array( '%d' )
+			);
+
+			// Decode attachments.
+			$attachments = json_decode( $email->attachments, true );
+			if ( ! is_array( $attachments ) ) {
+				$attachments = array();
+			}
+
+			// Parse headers back into array.
+			$headers = ! empty( $email->headers ) ? explode( "\n", $email->headers ) : array();
+
+			// Send the email.
+			$sent = wp_mail(
+				$email->to_email,
+				$email->subject,
+				$email->message,
+				$headers,
+				$attachments
+			);
+
+			$attempts = absint( $email->attempts ) + 1;
+
+			if ( $sent ) {
+				$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+					$wpdb->prefix . 'sendforce_queue',
+					array(
+						'status'   => 'sent',
+						'attempts' => $attempts,
+					),
+					array( 'id' => $email->id ),
+					array( '%s', '%d' ),
+					array( '%d' )
+				);
+			} else {
+				// Calculate next retry with exponential backoff.
+				$delay         = pow( 3, $attempts ) * 5 * MINUTE_IN_SECONDS; // 5min, 15min, 45min.
+				$next_retry_at = wp_date( 'Y-m-d H:i:s', time() + $delay );
+
+				$new_status = $attempts >= absint( $email->max_attempts ) ? 'failed' : 'queued';
+
+				$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+					$wpdb->prefix . 'sendforce_queue',
+					array(
+						'status'        => $new_status,
+						'attempts'      => $attempts,
+						'next_retry_at' => $next_retry_at,
+						'error'         => __( 'Failed to send email.', 'sendforce-mail-relay' ),
+					),
+					array( 'id' => $email->id ),
+					array( '%s', '%d', '%s', '%s' ),
+					array( '%d' )
+				);
+			}
+		}
+
+		self::$processing = false;
+	}
+
+	/**
+	 * Get queue entries with pagination.
+	 *
+	 * @param array $args Query arguments.
+	 * @return array Array with 'items' and 'total'.
+	 */
+	public static function get_queue( $args = array() ) {
+		global $wpdb;
+
+		$defaults = array(
+			'per_page' => 20,
+			'page'     => 1,
+			'status'   => '',
+			'orderby'  => 'created_at',
+			'order'    => 'DESC',
+		);
+
+		$args   = wp_parse_args( $args, $defaults );
+		$where  = 'WHERE 1=1';
+		$values = array();
+
+		if ( ! empty( $args['status'] ) ) {
+			$where   .= ' AND status = %s';
+			$values[] = $args['status'];
+		}
+
+		$allowed_orderby = array( 'created_at', 'status', 'to_email', 'attempts', 'next_retry_at' );
+		$orderby         = in_array( $args['orderby'], $allowed_orderby, true ) ? $args['orderby'] : 'created_at';
+		$order           = 'ASC' === strtoupper( $args['order'] ) ? 'ASC' : 'DESC';
+
+		$offset = ( absint( $args['page'] ) - 1 ) * absint( $args['per_page'] );
+
+		if ( ! empty( $values ) ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $where is built from safe %s placeholders; values passed to prepare().
+			$total = $wpdb->get_var(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from safe %s placeholders above.
+				$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_queue {$where}", $values )
+			);
+		} else {
+			$total = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_queue" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $where uses only %s placeholders; $orderby and $order are whitelisted above.
+		$query        = "SELECT * FROM {$wpdb->prefix}sendforce_queue {$where} ORDER BY {$orderby} {$order} LIMIT %d OFFSET %d";
+		$query_values = array_merge( $values, array( absint( $args['per_page'] ), $offset ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		$items        = $wpdb->get_results( $wpdb->prepare( $query, $query_values ) );
+
+		return array(
+			'items' => $items ? $items : array(),
+			'total' => absint( $total ),
+		);
+	}
+
+	/**
+	 * Delete a queue entry.
+	 *
+	 * @param int $queue_id Queue ID.
+	 * @return bool
+	 */
+	public static function delete_queue_item( $queue_id ) {
+		global $wpdb;
+		return (bool) $wpdb->delete( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prefix . 'sendforce_queue',
+			array( 'id' => absint( $queue_id ) ),
+			array( '%d' )
+		);
+	}
+
+	/**
+	 * Retry a failed queue entry.
+	 *
+	 * @param int $queue_id Queue ID.
+	 * @return bool
+	 */
+	public static function retry_queue_item( $queue_id ) {
+		global $wpdb;
+		return (bool) $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prefix . 'sendforce_queue',
+			array(
+				'status'        => 'queued',
+				'attempts'      => 0,
+				'next_retry_at' => current_time( 'mysql' ),
+			),
+			array( 'id' => absint( $queue_id ) ),
+			array( '%s', '%d', '%s' ),
+			array( '%d' )
+		);
+	}
+
+	/**
+	 * Get queue statistics.
+	 *
+	 * @return array
+	 */
+	public static function get_stats() {
+		global $wpdb;
+
+		$results = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			"SELECT status, COUNT(*) as count FROM {$wpdb->prefix}sendforce_queue GROUP BY status"
+		);
+
+		$stats = array(
+			'queued'     => 0,
+			'processing' => 0,
+			'sent'       => 0,
+			'failed'     => 0,
+			'total'      => 0,
+		);
+
+		if ( $results ) {
+			foreach ( $results as $row ) {
+				$stats[ $row->status ] = absint( $row->count );
+				$stats['total']       += absint( $row->count );
+			}
+		}
+
+		return $stats;
+	}
+}

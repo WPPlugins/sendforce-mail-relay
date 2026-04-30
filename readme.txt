@@ -1,0 +1,372 @@
+=== SendForce Mail Relay ===
+Contributors: shiponkarmakar
+Donate link: https://profiles.wordpress.org/shiponkarmakar/
+Tags: smtp, email, mail, email log, mailer
+Requires at least: 5.9
+Tested up to: 6.9
+Stable tag: 1.0.5
+Requires PHP: 7.4
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Configure WordPress to send emails via SMTP or HTTP API with provider presets, full email logging, queue management, and retry.
+
+== Description ==
+
+SendForce Mail Relay is a lightweight WordPress SMTP plugin that helps you reliably send emails from your WordPress site. Configure SMTP settings with one-click provider presets, log all outgoing emails, and optionally queue emails for batch sending with automatic retry on failure.
+
+**Features:**
+
+* **Easy SMTP Setup** — Configure SMTP with one-click provider presets for Gmail, Outlook, SendGrid, Amazon SES, Mailgun, Brevo, Postmark, and more.
+* **HTTP API Sending** — For supported providers, send via their HTTP API instead of SMTP for faster and more reliable delivery.
+* **From Name & Email Override** — Set a custom sender name and email address for all outgoing WordPress emails.
+* **Full Email Logging** — Log every email sent from your site with status, recipient, subject, headers, date filtering, and optional body storage.
+* **Email Queue & Retry** — Queue emails for batch sending via WP-Cron with exponential backoff retry for failed sends.
+* **Email Test** — Send a test email with a live SMTP debug log from the dedicated Email Test page.
+* **Password Encryption** — SMTP passwords and API keys are encrypted at rest using AES-256-CBC with WordPress security salts.
+* **Auto Log Cleanup** — Automatically clean up old log entries based on configurable retention period.
+* **Privacy Friendly** — Option to disable email body logging for privacy compliance.
+
+**Supported Providers (SMTP):**
+
+* Gmail / Google Workspace
+* Microsoft 365 / Outlook
+* SendGrid
+* Amazon SES
+* Mailgun
+* Brevo (Sendinblue)
+* SparkPost
+* Postmark
+* Elastic Email
+* SMTP2GO
+* Zoho Mail
+* Yahoo Mail
+* Pepipost / Netcore
+* SMTP.com
+* Turbo SMTP
+* SocketLabs
+* Moosend
+* Any custom SMTP server
+
+**Providers with HTTP API support:**
+
+SendGrid, Amazon SES, Mailgun, Brevo, SparkPost, Postmark, Elastic Email, SMTP2GO, Pepipost/Netcore, SMTP.com, SocketLabs, Moosend.
+
+== Installation ==
+
+1. Upload the `sendforce-mail-relay` folder to the `/wp-content/plugins/` directory, or install directly through the WordPress plugin installer.
+2. Activate the plugin through the **Plugins** menu in WordPress.
+3. Go to **SendForce Mail Relay > Settings** to configure your SMTP server or API credentials.
+4. Select your email provider from the provider grid.
+5. Enter your credentials and click **Save Settings**.
+6. Go to **SendForce Mail Relay > Email Test** and send a test email to verify your configuration.
+
+== Frequently Asked Questions ==
+
+= Do I need an SMTP server or API account? =
+
+Yes. You need access to an SMTP server or a transactional email provider account. Most providers (Gmail, Outlook, etc.) offer SMTP access. Transactional services like SendGrid, Mailgun, or Amazon SES offer both SMTP and HTTP API access.
+
+= Is my SMTP password or API key stored securely? =
+
+Yes. All credentials are encrypted using AES-256-CBC encryption with a key derived from your WordPress security salts before being stored in the database.
+
+= What does the email queue do? =
+
+When enabled, emails are stored in a database queue instead of being sent immediately. A WP-Cron job processes the queue every 5 minutes, sending emails in batches. Failed emails are retried with exponential backoff (5 min → 15 min → 45 min).
+
+= Will SendForce Mail Relay send ALL WordPress emails including WooCommerce? =
+
+Yes. SendForce Mail Relay hooks into WordPress's `phpmailer_init` action (SMTP mode) or `pre_wp_mail` filter (API mode). Since every plugin — including WooCommerce, contact form plugins, and membership plugins — sends email via WordPress's `wp_mail()` function, SendForce Mail Relay will handle 100% of outgoing emails.
+
+= Will this plugin conflict with other SMTP plugins? =
+
+You should only use one SMTP plugin at a time. Please deactivate any other SMTP or email plugins (FluentSMTP, WP Mail SMTP, etc.) before activating SendForce Mail Relay.
+
+= What data is logged? =
+
+By default, SendForce Mail Relay logs: recipient email, subject, headers, status (sent/failed), error message if any, and timestamp. Email body logging is optional and can be disabled in Settings > Queue & Logging for privacy compliance.
+
+= What happens to my data when I uninstall the plugin? =
+
+All plugin data (database tables, settings, and scheduled events) is completely removed when you delete the plugin through the WordPress admin.
+
+= Does this plugin track me or phone home? =
+
+No. SendForce Mail Relay does not collect any data, make any analytics calls, or communicate with any external server except when sending emails through your configured provider.
+
+== External Services ==
+
+SendForce Mail Relay is an email-delivery plugin. It does NOT connect to any external service automatically. A connection is made ONLY after you explicitly configure a provider and either (a) WordPress sends an outgoing email, or (b) you click "Send Test Email", or (c) you enable a notification channel and an email-failure alert is dispatched.
+
+For each configured email provider, the data sent on every send is the same set of fields WordPress would otherwise hand to the local mail() function: the recipient address(es), CC, BCC, Reply-To, From name/address, subject, message body, headers, and attachments. No additional telemetry or analytics is transmitted by this plugin.
+
+For each configured notification channel (Telegram, Slack, Discord, Microsoft Teams, Google Chat, Pushover, custom Webhook), the data sent is a short status message you compose in the plugin (default: failed-delivery summary or daily summary).
+
+= Email-delivery providers (configurable in Settings → Connections) =
+
+**SendGrid (by Twilio)**
+* Service: https://sendgrid.com
+* When data is sent: every WordPress email when SendGrid is the active connection, plus on test-email click.
+* Endpoint: https://api.sendgrid.com/v3/mail/send
+* Privacy Policy: https://www.twilio.com/en-us/legal/privacy
+* Terms of Service: https://www.twilio.com/en-us/legal/tos
+
+**Mailgun (by Sinch)**
+* Service: https://www.mailgun.com
+* When data is sent: same as above, but to Mailgun.
+* Endpoint: https://api.mailgun.net/v3/{domain}/messages (US) or https://api.eu.mailgun.net/v3/{domain}/messages (EU).
+* Privacy Policy: https://www.mailgun.com/legal/privacy-policy/
+* Terms of Service: https://www.mailgun.com/legal/terms/
+
+**Amazon SES (AWS Simple Email Service)**
+* Service: https://aws.amazon.com/ses/
+* When data is sent: same.
+* Endpoint: https://email.{region}.amazonaws.com/v2/email/outbound-emails (region you select).
+* Privacy Policy: https://aws.amazon.com/privacy/
+* Terms of Service: https://aws.amazon.com/service-terms/
+
+**Brevo (formerly Sendinblue)**
+* Service: https://www.brevo.com
+* Endpoint: https://api.brevo.com/v3/smtp/email
+* Privacy Policy: https://www.brevo.com/legal/privacypolicy/
+* Terms of Service: https://www.brevo.com/legal/termsofuse/
+
+**SparkPost**
+* Service: https://www.sparkpost.com
+* Endpoint: https://api.sparkpost.com/api/v1/transmissions
+* Privacy Policy: https://www.sparkpost.com/policies/privacy/
+* Terms of Service: https://www.sparkpost.com/policies/tou/
+
+**Postmark**
+* Service: https://postmarkapp.com
+* Endpoint: https://api.postmarkapp.com/email
+* Privacy Policy: https://postmarkapp.com/privacy-policy
+* Terms of Service: https://postmarkapp.com/terms-of-service
+
+**Elastic Email**
+* Service: https://elasticemail.com
+* Endpoint: https://api.elasticemail.com/v4/emails
+* Privacy Policy: https://elasticemail.com/legal/privacy-policy
+* Terms of Service: https://elasticemail.com/legal/terms-of-use
+
+**SMTP2GO**
+* Service: https://www.smtp2go.com
+* Endpoint: https://api.smtp2go.com/v3/email/send
+* Privacy Policy: https://www.smtp2go.com/privacy/
+* Terms of Service: https://www.smtp2go.com/terms/
+
+**Netcore Email API (formerly Pepipost)**
+* Service: https://netcorecloud.com
+* Endpoint: https://emailapi.netcorecloud.net/v5/mail/send
+* Privacy Policy: https://netcorecloud.com/privacy-policy
+* Terms of Service: https://netcorecloud.com (request the latest terms via the contact form on the homepage; Netcore does not publish a stable terms-of-use URL).
+
+**SMTP.com**
+* Service: https://www.smtp.com
+* Endpoint: https://api.smtp.com/v4/messages
+* Privacy Policy: https://www.smtp.com/policies/privacy-policy/
+* Terms of Service: https://www.smtp.com/legal/terms/
+
+**SocketLabs**
+* Service: https://www.socketlabs.com
+* Endpoint: https://inject.socketlabs.com/api/v1/email
+* Privacy Policy: https://www.socketlabs.com/legal/privacy-policy/
+* Terms of Service: https://www.socketlabs.com/legal/
+
+**Moosend (by Sitecore)**
+* Service: https://moosend.com
+* Endpoint: https://api.moosend.com/v3/
+* Privacy Policy: https://moosend.com/privacy-policy/
+* Terms of Service: https://moosend.com/terms/
+
+**SendLayer**
+* Service: https://sendlayer.com
+* Endpoint: https://console.sendlayer.com/api/v1/email
+* Privacy Policy: https://www.sendlayer.com/privacy-policy/
+* Terms of Service: https://www.sendlayer.com/terms-of-service/
+
+**Mailjet (by Sinch)**
+* Service: https://www.mailjet.com
+* Endpoint: https://api.mailjet.com/v3.1/send
+* Privacy Policy: https://www.sinch.com/legal/privacy-notice/
+* Terms of Service: https://www.sinch.com/legal/terms-of-service/
+
+**MailerSend**
+* Service: https://www.mailersend.com
+* Endpoint: https://api.mailersend.com/v1/email
+* Privacy Policy: https://www.mailersend.com/legal/privacy-policy
+* Terms of Service: https://www.mailersend.com/legal/terms-of-use
+
+**Mandrill (by Mailchimp)**
+* Service: https://mailchimp.com/developer/transactional/
+* Endpoint: https://mandrillapp.com/api/1.0/messages/send.json
+* Privacy Policy: https://mailchimp.com/legal/privacy/
+* Terms of Service: https://mailchimp.com/legal/terms/
+
+**Resend**
+* Service: https://resend.com
+* Endpoint: https://api.resend.com/emails
+* Privacy Policy: https://resend.com/legal/privacy-policy
+* Terms of Service: https://resend.com/legal/terms-of-service
+
+**Zoho ZeptoMail**
+* Service: https://www.zoho.com/zeptomail/
+* Endpoint: https://api.zeptomail.com/v1.1/email
+* Privacy Policy: https://www.zoho.com/privacy.html
+* Terms of Service: https://www.zoho.com/zeptomail/terms.html
+
+**Microsoft 365 / Outlook (Microsoft Graph API and SMTP)**
+* Service: https://www.microsoft.com/microsoft-365
+* Endpoint (API): https://graph.microsoft.com/v1.0/users/{user}/sendMail (OAuth token from https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token)
+* Endpoint (SMTP): smtp.office365.com:587
+* Privacy Policy: https://privacy.microsoft.com/en-US/privacystatement
+* Terms of Service: https://www.microsoft.com/en-us/servicesagreement/
+
+**Gmail / Google Workspace (Gmail API and SMTP)**
+* Service: https://workspace.google.com
+* Endpoint (API): https://gmail.googleapis.com/gmail/v1/users/me/messages/send (OAuth token from https://oauth2.googleapis.com/token)
+* Endpoint (SMTP): smtp.gmail.com:587
+* Privacy Policy: https://policies.google.com/privacy
+* Terms of Service: https://policies.google.com/terms
+
+= Notification channels (configurable in Settings → Alerts) =
+
+These services are contacted ONLY when a notification channel is enabled AND a delivery failure (or daily-summary) event triggers an alert. The data sent is the short status text shown in the plugin's alert preview.
+
+**Telegram (Bot API)**
+* Service: https://telegram.org
+* When data is sent: when a Telegram channel is enabled, a failed-delivery alert or daily-summary alert is generated.
+* Endpoint: https://api.telegram.org/bot{token}/sendMessage
+* Privacy Policy: https://telegram.org/privacy
+* Terms of Service: https://telegram.org/tos
+
+**Pushover**
+* Service: https://pushover.net
+* Endpoint: https://api.pushover.net/1/messages.json
+* Privacy Policy: https://pushover.net/privacy
+* Terms of Service: https://pushover.net/terms
+
+**Slack (Incoming Webhooks)**
+* Service: https://slack.com
+* Endpoint: the webhook URL you paste (https://hooks.slack.com/services/...).
+* Privacy Policy: https://slack.com/trust/privacy/privacy-policy
+* Terms of Service: https://slack.com/legal
+
+**Discord (Webhooks)**
+* Service: https://discord.com
+* Endpoint: the webhook URL you paste (https://discord.com/api/webhooks/...).
+* Privacy Policy: https://discord.com/privacy
+* Terms of Service: https://discord.com/terms
+
+**Microsoft Teams (Incoming Webhooks)**
+* Service: https://www.microsoft.com/microsoft-teams/
+* Endpoint: the Teams webhook URL you paste.
+* Privacy Policy: https://privacy.microsoft.com/en-US/privacystatement
+* Terms of Service: https://www.microsoft.com/en-us/servicesagreement/
+
+**Google Chat (Incoming Webhooks)**
+* Service: https://chat.google.com
+* Endpoint: the Google Chat webhook URL you paste.
+* Privacy Policy: https://policies.google.com/privacy
+* Terms of Service: https://workspace.google.com/terms/premier_terms.html
+
+**Custom Webhook**
+* When data is sent: when a custom Webhook channel is enabled and an alert is generated, a JSON payload is POSTed to the URL you paste.
+* Endpoint: the URL you paste.
+* Privacy Policy / Terms: governed by the operator of the URL you provide.
+
+= Bundled third-party libraries (no network call) =
+
+**Chart.js (https://www.chartjs.org)** — bundled locally at assets/js/chart.umd.min.js (v4.5.0). Used to render the email-stats chart on the dashboard. Loaded entirely from your own server; no CDN call is made.
+
+== Privacy Policy ==
+
+SendForce Mail Relay stores the following data in your WordPress database:
+
+* **Email logs** (if logging is enabled): recipient email address, subject, headers, email body (optional), sent status, error messages, and timestamps.
+* **Email queue** (if queue is enabled): same data as above, plus retry attempt count and next retry time.
+* **Plugin settings**: your SMTP host, port, username, and encrypted password or API key.
+
+Email body logging can be disabled in **Settings > Queue & Logging**. Log entries are automatically deleted after the configured retention period (default: 30 days). All data is deleted when the plugin is uninstalled.
+
+We recommend adding a note to your site's privacy policy if you log email content, informing users that outgoing email metadata may be stored.
+
+== Screenshots ==
+
+1. Modern dashboard with connection status, email statistics, and 7-day send chart.
+2. Settings page with visual provider grid and SMTP/API tab switcher.
+3. Email Log with status filters, keyword search, and date range filtering.
+4. Email Test page with live SMTP debug log output.
+5. Email Queue management with retry statistics.
+
+== Changelog ==
+
+= 1.0.5 =
+* Removed an accidentally bundled macOS `.DS_Store` file from `assets/images/providers/`.
+* Added explicit `phpcs:ignore` annotations with rationale to four `$wpdb` queries in `includes/class-sendforce-cli.php` and `includes/class-sendforce-sysinfo.php` where the table name is interpolated from `$wpdb->prefix` plus a hardcoded literal (no user input).
+* Restructured the WP-CLI `log delete --before` query onto a single line so the existing `phpcs:ignore` directive correctly suppresses the `InterpolatedNotPrepared` warning on the prepared inner statement.
+
+= 1.0.4 =
+* Updated bundled Chart.js from 4.4.0 to 4.5.0.
+* Rewrote the External Services section in readme.txt to fully document every email provider, notification channel, and bundled library — including SendLayer, MailerSend, Mailjet, Mandrill, Resend, Zoho ZeptoMail, Microsoft 365 Graph, Gmail API, Telegram, Pushover, Slack, Discord, Microsoft Teams, Google Chat, and Custom Webhook — with verified privacy and terms-of-service URLs for each.
+* Removed all inline `<style>` and `<script>` blocks from PHP output. Conflict-detection notice CSS and JS are now in dedicated assets/css/conflict-notice.css and assets/js/conflict-notice.js, properly enqueued via wp_enqueue_style/script. Alerts tab JS bootstrap data now uses wp_add_inline_script.
+* Surface the actual provider HTTP status and response body in the failure error so users can diagnose API errors instead of seeing only a generic "Failed to send" message.
+* Added a "Raw API request / response" panel to the Email Log detail modal — shows the captured (and secret-redacted) request/response from the last attempt.
+* Show masked dots (••••••••••••••••) as the placeholder for SMTP Password and API Key fields when a value is already saved, so the field no longer looks empty.
+* Hardened secret redaction: response bodies are now redacted (some providers echo the request payload back in errors); the redactor also handles malformed/non-JSON bodies via a regex fallback and includes `client_secret` in the secret-key list.
+* Defused CSV formula injection on log export and added the explicit fputcsv escape argument for PHP 8.1+.
+* Gated the on-load DB schema upgrade routine to admin / WP-CLI context only.
+* Added confirmation prompts to the destructive WP-CLI commands `wp sendforce queue clear` and `wp sendforce log delete`.
+
+= 1.0.3 =
+* Added WP-CLI commands: `wp sendforce test`, `wp sendforce queue process|stats|clear`, `wp sendforce log list|tail|delete|count`, `wp sendforce sysinfo`.
+* Added developer hooks: `sendforce_before_send`, `sendforce_after_send`, `sendforce_log_entry` filter, `sendforce_api_request`, `sendforce_api_response`.
+* Added "Developer debug" setting to mirror SMTP and API debug output to `debug.log` (requires WP_DEBUG_LOG).
+* Added raw API request/response capture stored in a new `debug_data` log column (Authorization headers redacted).
+* Added Email Log export as CSV or JSON, honoring active filters.
+* Added "Copy Debug Info" button on the Email Test screen — generates a sanitized environment + settings snapshot with secrets stripped.
+* Replaced stale "SMTP-Manager" User-Agent on Resend API requests with "SendForce-Mail-Relay".
+* Added one-time DB upgrade routine to add the `debug_data` column on existing installs.
+
+= 1.0.1 =
+* Fixed conflict detection banner not showing on all admin pages.
+* Fixed test email branding from "SMTPFlow" to "SendForce Mail Relay".
+* Added Microsoft 365 Graph API and Gmail API support.
+* Added 5 new providers: SendLayer, Mailjet, MailerSend, Mandrill, Resend.
+* Added Zoho ZeptoMail API support.
+* Added 3 new notification channels: Microsoft Teams, Google Chat, Custom Webhook.
+* Added SVG provider logos for all providers.
+* Added collapsible provider grid with smooth animation.
+* Fixed API mailer bugs: SendLayer field names, Pepipost endpoint, SparkPost CC, SES BCC, MailerSend Reply-To.
+* Added CC/BCC/Reply-To support to Elastic Email, SMTP2GO, SMTP.com, SocketLabs, Moosend, Pepipost.
+* Auto-set first connection as Default Connection.
+* Bundled Chart.js locally (removed CDN dependency).
+* Fixed all WordPress Plugin Check errors and warnings.
+* Renamed main plugin file to sendforce-mail-relay.php.
+
+= 1.0.0 =
+* Initial release.
+* SMTP configuration with 18 provider presets and one-click setup.
+* HTTP API sending support for 12 providers (SendGrid, Mailgun, SES, Brevo, SparkPost, Postmark, Elastic Email, SMTP2GO, Pepipost, SMTP.com, SocketLabs, Moosend).
+* From name and email override for all outgoing WordPress emails.
+* Full email logging with keyword search, status filter, and date range filter.
+* Email queue with WP-Cron processing and exponential backoff retry.
+* Dedicated Email Test page with live SMTP debug log.
+* Encrypted password and API key storage (AES-256-CBC).
+* Auto log cleanup with configurable retention period.
+* Modern admin dashboard with connection status and 7-day send chart.
+
+== Upgrade Notice ==
+
+= 1.0.4 =
+WordPress.org compliance release: comprehensive External Services documentation, Chart.js 4.5.0, removed inline scripts/styles, surfaced real provider error messages, hardened secret redaction.
+
+= 1.0.3 =
+Developer-focused release: WP-CLI commands, action/filter hooks, WP_DEBUG_LOG mirroring, raw API request/response capture, log export (CSV/JSON), and a "Copy Debug Info" button for support tickets.
+
+= 1.0.1 =
+Bug fixes, 5 new providers (SendLayer, Mailjet, MailerSend, Mandrill, Resend), Microsoft 365 & Gmail API support, new notification channels, and provider logos.
+
+= 1.0.0 =
+Initial release of SendForce Mail Relay.

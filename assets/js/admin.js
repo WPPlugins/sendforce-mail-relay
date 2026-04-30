@@ -1,0 +1,1173 @@
+/**
+ * SendForce Mail Relay Admin JavaScript
+ *
+ * @package SendForce
+ */
+
+/* global jQuery, sendForce */
+(function( $ ) {
+	'use strict';
+
+	$( document ).ready( function() {
+
+		// =========================================================
+		// CONNECTION FORM — provider grid expand/collapse
+		// =========================================================
+
+		(function() {
+			var $wrap = $( '#sendforce-provider-grid-wrap' );
+			var $btn  = $( '#sendforce-provider-expand' );
+			if ( $wrap.length && $btn.length ) {
+				// Start collapsed.
+				$wrap.addClass( 'collapsed' );
+
+				$btn.on( 'click', function() {
+					var $extras = $wrap.find( '.sendforce-provider-card[data-extra="1"]' );
+					if ( $wrap.hasClass( 'collapsed' ) ) {
+						$wrap.removeClass( 'collapsed' ).addClass( 'expanded' );
+						$extras.css({ opacity: 0, transform: 'translateY(-10px)' });
+						$extras.each( function( i ) {
+							var $card = $( this );
+							setTimeout( function() {
+								$card.css({ transition: 'opacity 0.3s ease, transform 0.3s ease', opacity: 1, transform: 'translateY(0)' });
+							}, i * 40 );
+						});
+						$btn.find( '.sendforce-expand-text' ).text( 'Show Less' );
+					} else {
+						$extras.css({ transition: 'opacity 0.2s ease, transform 0.2s ease', opacity: 0, transform: 'translateY(-10px)' });
+						setTimeout( function() {
+							$wrap.removeClass( 'expanded' ).addClass( 'collapsed' );
+							$extras.css({ opacity: '', transform: '', transition: '' });
+						}, 220 );
+						$btn.find( '.sendforce-expand-text' ).text( 'Show All Providers' );
+					}
+				});
+
+				// If an extra provider is already active (editing), auto-expand.
+				if ( $wrap.find( '.sendforce-provider-card.active[data-extra="1"]' ).length ) {
+					$btn.trigger( 'click' );
+				}
+			}
+		})();
+
+		// =========================================================
+		// CONNECTION FORM — provider card + connection type tabs
+		// =========================================================
+
+		// Provider card click (inside the connection form).
+		$( document ).on( 'click', '.sendforce-provider-card', function() {
+			var $card    = $( this );
+			var provider = $card.data( 'provider' );
+			var hasApi   = '1' === String( $card.data( 'api' ) );
+
+			// Update active state.
+			$( '.sendforce-provider-card' ).removeClass( 'active' );
+			$card.addClass( 'active' );
+
+			// Set hidden input.
+			$( '#sf-conn-provider' ).val( provider );
+
+			// Auto-fill connection name from provider label if field is empty
+			// or if it currently contains another provider's name (was auto-filled, not manually typed).
+			var $label       = $( '#sf-conn-label' );
+			var currentLabel = $label.val().trim();
+			var allProviderNames = [];
+			$( '.sendforce-provider-name' ).each( function() {
+				allProviderNames.push( $( this ).text().trim() );
+			});
+			var wasAutoFilled = ( '' === currentLabel ) || ( allProviderNames.indexOf( currentLabel ) !== -1 );
+			if ( wasAutoFilled ) {
+				var providerName = $card.find( '.sendforce-provider-name' ).text().trim();
+				if ( providerName ) {
+					$label.val( providerName );
+				}
+			}
+
+			// PHP Mail: no SMTP/API config needed — hide everything below the grid.
+			if ( 'phpmail' === provider ) {
+				$( '.sendforce-connection-type-card' ).slideUp( 200 );
+				$( '.sendforce-smtp-config-form' ).slideUp( 200 );
+				$( '.sendforce-api-config-form' ).slideUp( 200 );
+				$( '#sf-conn-type' ).val( 'smtp' );
+				return;
+			}
+
+			// Show/hide connection type tabs.
+			if ( hasApi ) {
+				$( '.sendforce-connection-type-card' ).slideDown( 200 );
+			} else {
+				$( '.sendforce-connection-type-card' ).slideUp( 200 );
+				$( '#sf-conn-type' ).val( 'smtp' );
+				$( '.sendforce-conn-tab' ).removeClass( 'active' );
+				$( '.sendforce-conn-tab[data-type="smtp"]' ).addClass( 'active' );
+			}
+
+			// Ensure SMTP config is visible when switching away from phpmail.
+			$( '.sendforce-smtp-config-form' ).show();
+
+			// Show/hide SES SMTP region row.
+			$( '.sendforce-ses-region-field' )[ 'ses' === provider ? 'slideDown' : 'slideUp' ]( 200 );
+
+			// Show/hide custom SMTP host/port/enc fields.
+			if ( 'other' === provider ) {
+				$( '.sendforce-custom-smtp-fields' ).slideDown( 200 );
+			} else {
+				$( '.sendforce-custom-smtp-fields' ).slideUp( 200 );
+
+				// Fetch provider defaults via AJAX.
+				$.post( sendForce.ajax_url, {
+					action:   'sendforce_get_provider',
+					nonce:    sendForce.nonce,
+					provider: provider
+				}, function( response ) {
+					if ( response.success ) {
+						var data = response.data;
+						$( '#sf-conn-host' ).val( data.host );
+						$( '#sf-conn-port' ).val( data.port );
+						$( '#sf-conn-enc' ).val( data.encryption );
+						$( '#sf-conn-auth' ).prop( 'checked', true );
+
+						// Update label text.
+						$( '#sf-conn-username-label' ).text( data.username_label || 'Username' );
+						$( '#sf-conn-password-label' ).text( data.password_label || 'Password' );
+
+						// Username help / default.
+						$( '#sf-conn-username-help' ).hide().text( '' );
+						if ( data.username_default ) {
+							$( '#sf-conn-username' ).val( data.username_default );
+							$( '#sf-conn-username-help' )
+								.text( 'Default for this provider: ' + data.username_default )
+								.show();
+						} else if ( data.username_help ) {
+							$( '#sf-conn-username' ).val( '' );
+							$( '#sf-conn-username-help' )
+								.addClass( 'sendforce-help-warning' )
+								.text( data.username_help )
+								.show();
+						} else {
+							$( '#sf-conn-username' ).val( '' );
+						}
+
+						// API key label.
+						if ( data.api_key_label ) {
+							$( '#sf-conn-apikey-label' ).text( data.api_key_label );
+						}
+					}
+				});
+			}
+
+			// Show/hide provider-specific API extra fields.
+			$( '[class*="sf-conn-api-"]' ).hide();
+			$( '.sf-conn-api-' + provider ).show();
+
+			sfConnUpdateView();
+		});
+
+		// On page load, auto-fill connection name from the default-selected provider.
+		(function() {
+			var $activeCard = $( '.sendforce-provider-card.active' );
+			var $label      = $( '#sf-conn-label' );
+			if ( $activeCard.length && ! $label.val().trim() ) {
+				var providerName = $activeCard.find( '.sendforce-provider-name' ).text().trim();
+				if ( providerName ) {
+					$label.val( providerName );
+				}
+			}
+		})();
+
+		// Connection type tab click (inside the connection form).
+		$( document ).on( 'click', '.sendforce-conn-tab', function() {
+			var type = $( this ).data( 'type' );
+			$( '.sendforce-conn-tab' ).removeClass( 'active' );
+			$( this ).addClass( 'active' );
+			$( '#sf-conn-type' ).val( type );
+			sfConnUpdateView();
+		});
+
+		function sfConnUpdateView() {
+			var type   = $( '#sf-conn-type' ).val();
+			var hasApi = $( '.sendforce-connection-type-card' ).is( ':visible' ) ||
+			             $( '.sendforce-provider-card.active' ).data( 'api' ) === 1;
+
+			if ( 'api' === type && hasApi ) {
+				$( '.sendforce-smtp-config-form' ).slideUp( 200 );
+				$( '.sendforce-api-config-form' ).slideDown( 200 );
+				$( '#sf-conn-desc' ).text( 'Send emails directly via the provider HTTP API. Faster and more reliable than SMTP.' );
+			} else {
+				$( '.sendforce-smtp-config-form' ).slideDown( 200 );
+				$( '.sendforce-api-config-form' ).slideUp( 200 );
+				$( '#sf-conn-desc' ).text( 'Send emails via the traditional SMTP protocol.' );
+			}
+		}
+
+		// SES region change updates host field.
+		$( document ).on( 'change', '#sf-conn-ses-region, #sf-conn-ses-api-region', function() {
+			var region = $( this ).val();
+			$( '#sf-conn-host' ).val( 'email-smtp.' + region + '.amazonaws.com' );
+			$( '#sf-conn-ses-region' ).val( region );
+			$( '#sf-conn-ses-api-region' ).val( region );
+		});
+
+		// =========================================================
+		// CONNECTION CRUD
+		// =========================================================
+
+		// Show Add Connection form.
+		$( '#sendforce-add-connection-btn' ).on( 'click', function() {
+			sfConnFormReset();
+			$( '#sendforce-conn-form-title' ).text( sendForce.strings.add_connection );
+			$( '#sendforce-connection-form-card' ).slideDown( 250 );
+			$( '#sendforce-connection-form-card' )[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+		});
+
+		// Show Edit Connection form.
+		$( document ).on( 'click', '.sendforce-edit-connection', function() {
+			var id   = $( this ).data( 'id' );
+			var conn = null;
+
+			if ( sendForce.connections ) {
+				$.each( sendForce.connections, function( i, c ) {
+					if ( c.id === id ) { conn = c; return false; }
+				});
+			}
+
+			sfConnFormReset();
+			$( '#sendforce-conn-form-title' ).text( sendForce.strings.edit_connection );
+
+			if ( conn ) {
+				sfConnFormPopulate( conn );
+			} else {
+				$( '#sf-conn-id' ).val( id );
+			}
+
+			$( '#sendforce-connection-form-card' ).slideDown( 250 );
+			$( '#sendforce-connection-form-card' )[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+		});
+
+		// Cancel — hide form.
+		$( '#sendforce-conn-cancel' ).on( 'click', function() {
+			$( '#sendforce-connection-form-card' ).slideUp( 200 );
+		});
+
+		// =========================================================
+		// GENERIC CONFIRM MODAL
+		// sfShowConfirmModal( opts ) — opts: { title, message, confirmText, showIcon, onConfirm }
+		// =========================================================
+
+		var pendingConfirmCallback = null;
+
+		function sfShowConfirmModal( opts ) {
+			opts = $.extend({
+				title:       'Confirm',
+				message:     'Are you sure? This action cannot be undone.',
+				confirmText: 'Delete',
+				showIcon:    true,
+				onConfirm:   null
+			}, opts || {} );
+
+			$( '#sendforce-confirm-title' ).text( opts.title );
+			$( '.sendforce-confirm-message' ).text( opts.message );
+			$( '.sendforce-confirm-btn-label' ).text( opts.confirmText );
+			$( '#sendforce-confirm-btn-icon' ).toggle( opts.showIcon );
+
+			pendingConfirmCallback = opts.onConfirm;
+
+			$( '#sendforce-confirm-modal' ).show();
+			setTimeout( function() {
+				$( '#sendforce-confirm-delete' ).focus();
+			}, 50 );
+		}
+
+		function sfHideConfirmModal() {
+			$( '#sendforce-confirm-modal' ).hide();
+			pendingConfirmCallback = null;
+		}
+
+		// Confirm modal — confirm action.
+		$( document ).on( 'click', '#sendforce-confirm-delete', function() {
+			var cb = pendingConfirmCallback;
+			sfHideConfirmModal();
+			if ( typeof cb === 'function' ) { cb(); }
+		});
+
+		// Confirm modal — cancel / overlay / Escape.
+		$( document ).on( 'click', '#sendforce-confirm-cancel, .sendforce-confirm-overlay', function() {
+			sfHideConfirmModal();
+		});
+
+		$( document ).on( 'keydown', function( e ) {
+			if ( 27 === e.which && $( '#sendforce-confirm-modal' ).is( ':visible' ) ) {
+				sfHideConfirmModal();
+			}
+		});
+
+		// ---- Delete connection ----
+		$( document ).on( 'click', '.sendforce-delete-connection', function() {
+			var $btn = $( this );
+			var id   = $btn.data( 'id' );
+
+			sfShowConfirmModal({
+				title:       'Delete Connection',
+				message:     'Are you sure you want to delete this connection? This action cannot be undone.',
+				confirmText: 'Delete',
+				onConfirm: function() {
+					$btn.prop( 'disabled', true ).text( sendForce.strings.deleting );
+
+					$.post( sendForce.ajax_url, {
+						action:  'sendforce_delete_connection',
+						nonce:   sendForce.nonce,
+						conn_id: id
+					}, function( response ) {
+						if ( response.success ) {
+							$( '[data-conn-id="' + id + '"]' ).fadeOut( 200, function() {
+								$( this ).remove();
+								if ( sendForce.connections ) {
+									sendForce.connections = sendForce.connections.filter( function( c ) {
+										return c.id !== id;
+									});
+								}
+							});
+						} else {
+							$btn.prop( 'disabled', false ).text( 'Delete' );
+							alert( response.data || 'Error deleting connection.' );
+						}
+					}).fail( function() {
+						$btn.prop( 'disabled', false ).text( 'Delete' );
+					});
+				}
+			});
+		});
+
+		// ---- Bulk delete logs ----
+		$( document ).on( 'click', '#sendforce-bulk-delete-logs', function() {
+			var $form   = $( '#sendforce-log-bulk-form' );
+			var checked = $form.find( 'input[name="log_ids[]"]:checked' );
+
+			if ( checked.length === 0 ) {
+				return;
+			}
+
+			sfShowConfirmModal({
+				title:       'Delete Selected Logs',
+				message:     'Are you sure you want to delete ' + checked.length + ' selected log' + ( checked.length > 1 ? 's' : '' ) + '? This action cannot be undone.',
+				confirmText: 'Delete',
+				onConfirm: function() {
+					$form.submit();
+				}
+			});
+		});
+
+		// ---- Queue item delete ----
+		$( document ).on( 'click', '.sendforce-queue-delete-link', function( e ) {
+			e.preventDefault();
+			var href = $( this ).data( 'href' );
+
+			sfShowConfirmModal({
+				title:       'Delete Queue Item',
+				message:     'Are you sure you want to delete this queued email? This action cannot be undone.',
+				confirmText: 'Delete',
+				onConfirm: function() {
+					window.location.href = href;
+				}
+			});
+		});
+
+		// Save connection.
+		$( '#sendforce-conn-save' ).on( 'click', function() {
+			var $btn    = $( this );
+			var $notice = $( '#sendforce-conn-notice' );
+
+			$btn.prop( 'disabled', true ).text( sendForce.strings.saving );
+			$notice.hide().removeClass( 'success error' );
+
+			var data = {
+				action:          'sendforce_save_connection',
+				nonce:           sendForce.nonce,
+				conn_id:         $( '#sf-conn-id' ).val(),
+				label:           $( '#sf-conn-label' ).val(),
+				provider:        $( '#sf-conn-provider' ).val(),
+				connection_type: $( '#sf-conn-type' ).val(),
+				host:            $( '#sf-conn-host' ).val(),
+				port:            $( '#sf-conn-port' ).val(),
+				encryption:      $( '#sf-conn-enc' ).val(),
+				auth:            $( '#sf-conn-auth' ).is( ':checked' ) ? 'true' : 'false',
+				username:        $( '#sf-conn-username' ).val(),
+				password:        $( '#sf-conn-password' ).val(),
+				api_key:         $( '#sf-conn-apikey' ).val(),
+				ses_region:      $( '#sf-conn-ses-region' ).val() || $( '#sf-conn-ses-api-region' ).val(),
+				ses_access_key:  $( '#sf-conn-ses-access-key' ).val(),
+				mailgun_domain:  $( '#sf-conn-mailgun-domain' ).val(),
+				mailgun_region:  $( '#sf-conn-mailgun-region' ).val(),
+				smtpcom_channel: $( '#sf-conn-smtpcom-channel' ).val(),
+				socketlabs_server_id: $( '#sf-conn-socketlabs-id' ).val(),
+				outlook_tenant_id: $( '#sf-conn-outlook-tenant-id' ).val(),
+				outlook_client_id: $( '#sf-conn-outlook-client-id' ).val(),
+				gmail_client_id: $( '#sf-conn-gmail-client-id' ).val()
+			};
+
+			$.post( sendForce.ajax_url, data, function( response ) {
+				$btn.prop( 'disabled', false ).text( 'Save Connection' );
+
+				if ( response.success ) {
+					var conn = response.data;
+
+					// If this was the very first connection, reload to build the table.
+					if ( ! $( '#sendforce-connections-card' ).length ) {
+						setTimeout( function() { window.location.reload(); }, 800 );
+						return;
+					}
+
+					// Update or add row in table.
+					var $existingRow = $( '[data-conn-id="' + conn.id + '"]' );
+					var $newRow      = sfConnBuildRow( conn );
+
+					if ( $existingRow.length ) {
+						$existingRow.replaceWith( $newRow );
+					} else {
+						$( '#sendforce-connections-tbody' ).append( $newRow );
+					}
+
+					// Update sendForce.connections array.
+					if ( sendForce.connections ) {
+						var existsInArray = false;
+						$.each( sendForce.connections, function( i, c ) {
+							if ( c.id === conn.id ) {
+								sendForce.connections[i] = $.extend( sendForce.connections[i], {
+									id:              conn.id,
+									label:           conn.label,
+									provider:        conn.provider,
+									connection_type: conn.connection_type.toLowerCase(),
+									has_password:    conn.has_password,
+									has_api_key:     conn.has_api_key
+								});
+								existsInArray = true;
+								return false;
+							}
+						});
+						if ( ! existsInArray ) {
+							sendForce.connections.push({
+								id:              conn.id,
+								label:           conn.label,
+								provider:        conn.provider,
+								connection_type: conn.connection_type.toLowerCase(),
+								has_password:    conn.has_password,
+								has_api_key:     conn.has_api_key
+							});
+						}
+					}
+
+					// Update sidebar Default/Fallback selects.
+					sfConnUpdateSelects( conn );
+
+					// Auto-set as Default Connection if none is selected yet.
+					var $defaultSelect = $( 'select[name="sendforce_settings[default_connection]"]' );
+					if ( $defaultSelect.length && ! $defaultSelect.val() ) {
+						$defaultSelect.val( conn.id );
+					}
+
+					$notice.addClass( 'success' ).text( sendForce.strings.conn_saved ).show();
+
+					// Hide form after brief delay.
+					setTimeout( function() {
+						$( '#sendforce-connection-form-card' ).slideUp( 200 );
+						$notice.hide();
+					}, 1500 );
+
+				} else {
+					$notice.addClass( 'error' ).text( response.data || 'Error saving connection.' ).show();
+				}
+			}).fail( function() {
+				$btn.prop( 'disabled', false ).text( 'Save Connection' );
+				$notice.addClass( 'error' ).text( 'Request failed. Please try again.' ).show();
+			});
+		});
+
+		// ----- Helper: reset connection form to defaults -----
+		function sfConnFormReset() {
+			$( '#sf-conn-id' ).val( '' );
+			$( '#sf-conn-label' ).val( '' );
+			$( '#sf-conn-provider' ).val( 'other' );
+			$( '#sf-conn-type' ).val( 'smtp' );
+			$( '#sf-conn-host' ).val( '' );
+			$( '#sf-conn-port' ).val( '587' );
+			$( '#sf-conn-enc' ).val( 'tls' );
+			$( '#sf-conn-auth' ).prop( 'checked', true );
+			$( '#sf-conn-username' ).val( '' );
+			$( '#sf-conn-password' ).val( '' ).attr( 'placeholder', '' );
+			$( '#sf-conn-apikey' ).val( '' ).attr( 'placeholder', '' );
+			$( '#sf-conn-ses-region' ).val( 'us-east-1' );
+			$( '#sf-conn-ses-api-region' ).val( 'us-east-1' );
+			$( '#sf-conn-ses-access-key' ).val( '' );
+			$( '#sf-conn-mailgun-domain' ).val( '' );
+			$( '#sf-conn-mailgun-region' ).val( 'us' );
+			$( '#sf-conn-smtpcom-channel' ).val( '' );
+			$( '#sf-conn-socketlabs-id' ).val( '' );
+
+			// Reset labels.
+			$( '#sf-conn-username-label' ).text( 'Username' );
+			$( '#sf-conn-password-label' ).text( 'Password' );
+			$( '#sf-conn-apikey-label' ).text( 'API Key' );
+			$( '#sf-conn-username-help' ).hide().text( '' );
+			$( '#sf-conn-password-help' ).hide();
+			$( '#sf-conn-apikey-help' ).hide();
+
+			// Reset provider cards.
+			$( '.sendforce-provider-card' ).removeClass( 'active' );
+			$( '.sendforce-provider-card[data-provider="other"]' ).addClass( 'active' );
+
+			// Reset tabs.
+			$( '.sendforce-conn-tab' ).removeClass( 'active' );
+			$( '.sendforce-conn-tab[data-type="smtp"]' ).addClass( 'active' );
+
+			// Reset to "Other SMTP" defaults.
+			$( '.sendforce-connection-type-card' ).hide();
+			$( '.sendforce-custom-smtp-fields' ).show();
+			$( '.sendforce-ses-region-field' ).hide();
+			$( '.sendforce-smtp-config-form' ).show();  // Always show SMTP config on reset.
+			$( '.sendforce-api-config-form' ).hide();
+			$( '[class*="sf-conn-api-"]' ).hide();
+
+			$( '#sendforce-conn-notice' ).hide().removeClass( 'success error' );
+		}
+
+		// ----- Helper: populate form from a connection object -----
+		function sfConnFormPopulate( conn ) {
+			$( '#sf-conn-id' ).val( conn.id );
+			$( '#sf-conn-label' ).val( conn.label );
+			$( '#sf-conn-provider' ).val( conn.provider );
+			$( '#sf-conn-type' ).val( conn.connection_type || 'smtp' );
+			$( '#sf-conn-host' ).val( conn.host || '' );
+			$( '#sf-conn-port' ).val( conn.port || 587 );
+			$( '#sf-conn-enc' ).val( conn.encryption || 'tls' );
+			$( '#sf-conn-auth' ).prop( 'checked', conn.auth !== false );
+			$( '#sf-conn-username' ).val( conn.username || '' );
+			$( '#sf-conn-password' ).val( '' );
+			$( '#sf-conn-apikey' ).val( '' );
+
+			// Show masked dots in the placeholder when a secret is already saved,
+			// so the field doesn't look empty just because we never re-send secrets to the browser.
+			var SF_MASK = '••••••••••••••••';
+			$( '#sf-conn-password' ).attr( 'placeholder', conn.has_password ? SF_MASK : '' );
+			$( '#sf-conn-apikey' ).attr( 'placeholder', conn.has_api_key ? SF_MASK : '' );
+			$( '#sf-conn-ses-region' ).val( conn.ses_region || 'us-east-1' );
+			$( '#sf-conn-ses-api-region' ).val( conn.ses_region || 'us-east-1' );
+			$( '#sf-conn-ses-access-key' ).val( conn.ses_access_key || '' );
+			$( '#sf-conn-mailgun-domain' ).val( conn.mailgun_domain || '' );
+			$( '#sf-conn-mailgun-region' ).val( conn.mailgun_region || 'us' );
+			$( '#sf-conn-smtpcom-channel' ).val( conn.smtpcom_channel || '' );
+			$( '#sf-conn-socketlabs-id' ).val( conn.socketlabs_server_id || '' );
+			$( '#sf-conn-outlook-tenant-id' ).val( conn.outlook_tenant_id || '' );
+			$( '#sf-conn-outlook-client-id' ).val( conn.outlook_client_id || '' );
+			$( '#sf-conn-gmail-client-id' ).val( conn.gmail_client_id || '' );
+
+			if ( conn.has_password ) { $( '#sf-conn-password-help' ).show(); }
+			if ( conn.has_api_key )  { $( '#sf-conn-apikey-help' ).show(); }
+
+			// Activate provider card.
+			$( '.sendforce-provider-card' ).removeClass( 'active' );
+			$( '.sendforce-provider-card[data-provider="' + conn.provider + '"]' ).addClass( 'active' );
+
+			// Activate connection type tab.
+			$( '.sendforce-conn-tab' ).removeClass( 'active' );
+			$( '.sendforce-conn-tab[data-type="' + ( conn.connection_type || 'smtp' ) + '"]' ).addClass( 'active' );
+
+			// PHP Mail: hide SMTP/API config entirely.
+			if ( 'phpmail' === conn.provider ) {
+				$( '.sendforce-connection-type-card' ).hide();
+				$( '.sendforce-smtp-config-form' ).hide();
+				$( '.sendforce-api-config-form' ).hide();
+				return;
+			}
+
+			// Show API tabs if provider supports it.
+			var hasApi = $( '.sendforce-provider-card[data-provider="' + conn.provider + '"]' ).data( 'api' ) === 1 ||
+			             $( '.sendforce-provider-card[data-provider="' + conn.provider + '"]' ).data( 'api' ) === '1';
+			if ( hasApi ) {
+				$( '.sendforce-connection-type-card' ).show();
+			} else {
+				$( '.sendforce-connection-type-card' ).hide();
+			}
+
+			// Show/hide SES region.
+			if ( 'ses' === conn.provider ) {
+				$( '.sendforce-ses-region-field' ).show();
+			} else {
+				$( '.sendforce-ses-region-field' ).hide();
+			}
+
+			// Show/hide custom SMTP fields.
+			if ( 'other' === conn.provider ) {
+				$( '.sendforce-custom-smtp-fields' ).show();
+			} else {
+				$( '.sendforce-custom-smtp-fields' ).hide();
+			}
+
+			// Show/hide provider-specific API fields.
+			$( '[class*="sf-conn-api-"]' ).hide();
+			$( '.sf-conn-api-' + conn.provider ).show();
+
+			sfConnUpdateView();
+
+			// Fetch labels from server.
+			if ( 'other' !== conn.provider ) {
+				$.post( sendForce.ajax_url, {
+					action:   'sendforce_get_provider',
+					nonce:    sendForce.nonce,
+					provider: conn.provider
+				}, function( response ) {
+					if ( response.success ) {
+						var data = response.data;
+						$( '#sf-conn-username-label' ).text( data.username_label || 'Username' );
+						$( '#sf-conn-password-label' ).text( data.password_label || 'Password' );
+						if ( data.api_key_label ) {
+							$( '#sf-conn-apikey-label' ).text( data.api_key_label );
+						}
+					}
+				});
+			}
+		}
+
+		// ----- Helper: build a table row for a connection -----
+		function sfConnBuildRow( conn ) {
+			var editBtn   = '<button type="button" class="sendforce-btn-link sendforce-edit-connection" data-id="' + sfEsc( conn.id ) + '">Edit</button>';
+			var deleteBtn = '<button type="button" class="sendforce-btn-link sendforce-text-danger sendforce-delete-connection" data-id="' + sfEsc( conn.id ) + '">Delete</button>';
+			var $tr = $( '<tr></tr>' ).attr( 'data-conn-id', conn.id );
+			$tr.html(
+				'<td><strong>' + sfEsc( conn.label || conn.provider ) + '</strong></td>' +
+				'<td>' + sfEsc( conn.provider_label || conn.provider ) + '</td>' +
+				'<td>' + sfEsc( conn.connection_type || 'SMTP' ) + '</td>' +
+				'<td class="sendforce-conn-actions">' + editBtn + ' ' + deleteBtn + '</td>'
+			);
+			return $tr;
+		}
+
+		// ----- Helper: update Default/Fallback selects after add/save -----
+		function sfConnUpdateSelects( conn ) {
+			var $default  = $( 'select[name="sendforce_settings[default_connection]"]' );
+			var $fallback = $( 'select[name="sendforce_settings[fallback_connection]"]' );
+			var optHtml   = '<option value="' + sfEsc( conn.id ) + '">' + sfEsc( conn.label || conn.provider_label ) + '</option>';
+
+			if ( ! $default.find( 'option[value="' + conn.id + '"]' ).length ) {
+				$default.append( optHtml );
+			} else {
+				$default.find( 'option[value="' + conn.id + '"]' ).text( conn.label || conn.provider_label );
+			}
+
+			if ( ! $fallback.find( 'option[value="' + conn.id + '"]' ).length ) {
+				$fallback.append( optHtml );
+			} else {
+				$fallback.find( 'option[value="' + conn.id + '"]' ).text( conn.label || conn.provider_label );
+			}
+		}
+
+		// Simple HTML-escape helper.
+		function sfEsc( str ) {
+			return String( str )
+				.replace( /&/g, '&amp;' )
+				.replace( /</g, '&lt;' )
+				.replace( />/g, '&gt;' )
+				.replace( /"/g, '&quot;' );
+		}
+
+		// =========================================================
+		// SEND TEST EMAIL
+		// =========================================================
+		$( '#sendforce_send_test' ).on( 'click', function() {
+			var $btn         = $( this );
+			var $email       = $( '#sendforce_test_email' );
+			var $wrap        = $( '#sendforce_test_result_wrap' );
+			var $banner      = $( '#sendforce_test_result_banner' );
+			var $headline    = $( '#sendforce_test_result_headline' );
+			var $icon        = $( '#sendforce_test_result_icon' );
+			var $logWrap     = $( '#sendforce_smtp_log_wrap' );
+			var $log         = $( '#sendforce_smtp_log' );
+			var email        = $email.val();
+
+			if ( ! email ) {
+				$banner.removeClass( 'success' ).addClass( 'error' );
+				$icon.text( '✕' );
+				$headline.text( sendForce.strings.error );
+				$logWrap.hide();
+				$wrap.show();
+				return;
+			}
+
+			$btn.prop( 'disabled', true );
+			$btn.find( '.sendforce-btn-icon' ).hide();
+			$btn.append( '<span class="sendforce-spinner" id="sf-btn-spinner"></span>' );
+			$wrap.hide();
+
+			$.post( sendForce.ajax_url, {
+				action: 'sendforce_send_test_email',
+				nonce:  sendForce.nonce,
+				to:     email
+			}, function( response ) {
+				$btn.prop( 'disabled', false );
+				$btn.find( '.sendforce-btn-icon' ).show();
+				$( '#sf-btn-spinner' ).remove();
+
+				var msg      = typeof response.data === 'string' ? response.data : JSON.stringify( response.data );
+				var logIndex = msg.indexOf( 'SMTP Debug Log:' );
+				var headline = msg;
+				var smtpLog  = '';
+
+				if ( logIndex !== -1 ) {
+					headline = msg.substring( 0, logIndex ).trim();
+					smtpLog  = msg.substring( logIndex + 'SMTP Debug Log:'.length ).trim();
+				}
+
+				if ( response.success ) {
+					$banner.removeClass( 'error' ).addClass( 'success' );
+					$icon.text( '✓' );
+				} else {
+					$banner.removeClass( 'success' ).addClass( 'error' );
+					$icon.text( '✕' );
+				}
+
+				$headline.text( headline );
+
+				if ( smtpLog ) {
+					$log.text( smtpLog );
+					$logWrap.show();
+				} else {
+					$logWrap.hide();
+				}
+
+				$wrap.hide().fadeIn( 200 );
+
+			}).fail( function() {
+				$btn.prop( 'disabled', false );
+				$btn.find( '.sendforce-btn-icon' ).show();
+				$( '#sf-btn-spinner' ).remove();
+				$banner.removeClass( 'success' ).addClass( 'error' );
+				$icon.text( '✕' );
+				$headline.text( sendForce.strings.error );
+				$logWrap.hide();
+				$wrap.hide().fadeIn( 200 );
+			});
+		});
+
+		// =========================================================
+		// EMAIL STATISTICS LINE CHART (Dashboard)
+		// =========================================================
+
+		var sfEmailChart = null;
+
+		function sfInitChart( data ) {
+			var canvas = document.getElementById( 'sendforce-email-chart' );
+			if ( ! canvas ) { return; }
+
+			if ( sfEmailChart ) {
+				sfEmailChart.destroy();
+				sfEmailChart = null;
+			}
+
+			var ctx          = canvas.getContext( '2d' );
+			var gradSent     = ctx.createLinearGradient( 0, 0, 0, 240 );
+			gradSent.addColorStop( 0, 'rgba(29, 209, 161, 0.25)' );
+			gradSent.addColorStop( 1, 'rgba(29, 209, 161, 0)' );
+
+			var gradFailed   = ctx.createLinearGradient( 0, 0, 0, 240 );
+			gradFailed.addColorStop( 0, 'rgba(239, 68, 68, 0.18)' );
+			gradFailed.addColorStop( 1, 'rgba(239, 68, 68, 0)' );
+
+			sfEmailChart = new Chart( canvas, {
+				type: 'line',
+				data: {
+					labels: data.labels,
+					datasets: [
+						{
+							label: 'Sent',
+							data: data.sent,
+							borderColor: '#1dd1a1',
+							backgroundColor: gradSent,
+							borderWidth: 2.5,
+							pointBackgroundColor: '#1dd1a1',
+							pointBorderColor: '#fff',
+							pointBorderWidth: 2,
+							pointRadius: 4,
+							pointHoverRadius: 6,
+							tension: 0.4,
+							fill: true
+						},
+						{
+							label: 'Failed',
+							data: data.failed,
+							borderColor: '#EF4444',
+							backgroundColor: gradFailed,
+							borderWidth: 2.5,
+							pointBackgroundColor: '#EF4444',
+							pointBorderColor: '#fff',
+							pointBorderWidth: 2,
+							pointRadius: 4,
+							pointHoverRadius: 6,
+							tension: 0.4,
+							fill: true
+						}
+					]
+				},
+				options: {
+					responsive: true,
+					maintainAspectRatio: false,
+					plugins: {
+						legend: { display: false },
+						tooltip: {
+							mode: 'index',
+							intersect: false,
+							backgroundColor: '#1E293B',
+							titleColor: '#94A3B8',
+							bodyColor: '#F8FAFC',
+							padding: 12,
+							cornerRadius: 8,
+							titleFont: { size: 11 },
+							bodyFont: { size: 13, weight: '600' },
+							callbacks: {
+								title: function( items ) { return items[0].label; },
+								label: function( item ) {
+									return '  ' + item.dataset.label + ': ' + item.formattedValue;
+								}
+							}
+						}
+					},
+					scales: {
+						x: {
+							grid: { display: false },
+							border: { display: false },
+							ticks: {
+								color: '#94A3B8',
+								font: { size: 11 },
+								maxRotation: 0
+							}
+						},
+						y: {
+							beginAtZero: true,
+							grid: { color: '#F1F5F9', lineWidth: 1 },
+							border: { display: false, dash: [ 4, 4 ] },
+							ticks: {
+								color: '#94A3B8',
+								font: { size: 11 },
+								precision: 0,
+								maxTicksLimit: 6
+							}
+						}
+					},
+					interaction: { mode: 'nearest', axis: 'x', intersect: false }
+				}
+			} );
+
+			// Update footer stats.
+			$( '#sendforce-stat-total' ).text( data.total );
+			$( '#sendforce-stat-sent' ).text( data.total_sent );
+			$( '#sendforce-stat-failed' ).text( data.total_failed );
+		}
+
+		function sfLoadChartData( range ) {
+			var $canvas = $( '#sendforce-email-chart' );
+			if ( ! $canvas.length ) { return; }
+
+			$canvas.closest( '.sendforce-linechart-wrap' ).addClass( 'sendforce-chart-loading' );
+
+			$.post( sendForce.ajax_url, {
+				action: 'sendforce_chart_data',
+				nonce:  sendForce.nonce,
+				range:  range
+			}, function( response ) {
+				$canvas.closest( '.sendforce-linechart-wrap' ).removeClass( 'sendforce-chart-loading' );
+				if ( response.success ) {
+					sfInitChart( response.data );
+				}
+			} ).fail( function() {
+				$canvas.closest( '.sendforce-linechart-wrap' ).removeClass( 'sendforce-chart-loading' );
+			} );
+		}
+
+		// Init on dashboard page load.
+		if ( $( '#sendforce-email-chart' ).length ) {
+			sfLoadChartData( '7' );
+		}
+
+		// Range filter.
+		$( document ).on( 'change', '#sendforce-chart-range', function() {
+			sfLoadChartData( $( this ).val() );
+		} );
+
+		// =========================================================
+		// VIEW LOG MODAL
+		// =========================================================
+		$( document ).on( 'click', '.sendforce-view-log', function() {
+			var logId = $( this ).data( 'log-id' );
+
+			$.post( sendForce.ajax_url, {
+				action:  'sendforce_view_log',
+				nonce:   sendForce.nonce,
+				log_id:  logId
+			}, function( response ) {
+				if ( response.success ) {
+					var data = response.data;
+					$( '#sendforce-log-to' ).text( data.to );
+					$( '#sendforce-log-subject' ).text( data.subject );
+					$( '#sendforce-log-status' ).text( data.status );
+					$( '#sendforce-log-date' ).text( data.created_at );
+					$( '#sendforce-log-headers' ).text( data.headers || '—' );
+					$( '#sendforce-log-message' ).text( data.message || '(not logged)' );
+
+					if ( data.error ) {
+						$( '#sendforce-log-error' ).text( data.error );
+						$( '#sendforce-log-error-row' ).show();
+					} else {
+						$( '#sendforce-log-error-row' ).hide();
+					}
+
+					if ( data.debug_data ) {
+						$( '#sendforce-log-debug' ).text( data.debug_data );
+						$( '#sendforce-log-debug-row' ).show();
+					} else {
+						$( '#sendforce-log-debug-row' ).hide();
+					}
+
+					$( '#sendforce-log-modal' ).fadeIn( 150 );
+				}
+			});
+		});
+
+		// Check-all checkbox.
+		$( '#sendforce-check-all' ).on( 'change', function() {
+			$( 'input[name="log_ids[]"]' ).prop( 'checked', $( this ).is( ':checked' ) );
+		});
+
+		// Close modals.
+		$( document ).on( 'click', '.sendforce-modal-close, .sendforce-modal-overlay', function() {
+			$( '.sendforce-modal' ).fadeOut( 100 );
+		});
+
+		$( document ).on( 'keydown', function( e ) {
+			if ( 27 === e.keyCode ) {
+				$( '.sendforce-modal' ).fadeOut( 100 );
+			}
+		});
+
+
+		// =========================================================
+		// ALERTS — channel toggle
+		// =========================================================
+		$( document ).on( 'change', '.sendforce-channel-toggle', function() {
+			var channel = $( this ).data( 'channel' );
+			var enabled = $( this ).is( ':checked' );
+
+			$.post( sendForce.ajax_url, {
+				action:  'sendforce_toggle_channel',
+				nonce:   sendForce.nonce,
+				channel: channel,
+				enabled: enabled ? 'true' : 'false'
+			}, function( response ) {
+				if ( ! response.success ) {
+					$( '.sendforce-channel-toggle[data-channel="' + channel + '"]' ).prop( 'checked', ! enabled );
+				}
+			}).fail( function() {
+				$( '.sendforce-channel-toggle[data-channel="' + channel + '"]' ).prop( 'checked', ! enabled );
+			});
+		});
+
+		// Alerts: open configure channel modal.
+		$( document ).on( 'click', '.sendforce-configure-channel', function() {
+			var channel = $( this ).data( 'channel' );
+			var label   = $( this ).data( 'label' );
+
+			$( '#sendforce-channel-modal-title' ).text( 'Configure ' + label );
+			$( '#sendforce-channel-key' ).val( channel );
+			$( '.sendforce-channel-fields' ).hide();
+			$( '.sendforce-channel-fields[data-for="' + channel + '"]' ).show();
+
+			var saved = ( typeof sendForceChannelData !== 'undefined' && sendForceChannelData[ channel ] )
+				? sendForceChannelData[ channel ] : {};
+
+			if ( 'telegram' === channel ) {
+				$( '#sendforce-telegram-bot-token' ).val( saved.bot_token || '' );
+				$( '#sendforce-telegram-chat-id' ).val( saved.chat_id || '' );
+			} else if ( 'slack' === channel ) {
+				$( '#sendforce-slack-webhook' ).val( saved.webhook_url || '' );
+			} else if ( 'discord' === channel ) {
+				$( '#sendforce-discord-webhook' ).val( saved.webhook_url || '' );
+			} else if ( 'pushover' === channel ) {
+				$( '#sendforce-pushover-user-key' ).val( saved.user_key || '' );
+				$( '#sendforce-pushover-api-token' ).val( saved.api_token || '' );
+			} else if ( 'teams' === channel ) {
+				$( '#sendforce-teams-webhook' ).val( saved.webhook_url || '' );
+			} else if ( 'google_chat' === channel ) {
+				$( '#sendforce-google-chat-webhook' ).val( saved.webhook_url || '' );
+			} else if ( 'webhook' === channel ) {
+				$( '#sendforce-webhook-url' ).val( saved.webhook_url || '' );
+			}
+
+			$( '#sendforce-channel-modal-notice' ).hide().removeClass( 'success error sendforce-notice-inline' ).text( '' );
+			$( '#sendforce-channel-modal' ).fadeIn( 150 );
+		});
+
+		$( document ).on( 'click', '.sendforce-channel-modal-close', function() {
+			$( '#sendforce-channel-modal' ).fadeOut( 100 );
+		});
+
+		$( document ).on( 'click', '#sendforce-channel-modal .sendforce-modal-overlay', function() {
+			$( '#sendforce-channel-modal' ).fadeOut( 100 );
+		});
+
+		// Alerts: save channel settings.
+		$( '#sendforce-channel-save' ).on( 'click', function() {
+			var channel = $( '#sendforce-channel-key' ).val();
+			var $btn    = $( this );
+			var data    = {
+				action:  'sendforce_save_channel',
+				nonce:   sendForce.nonce,
+				channel: channel
+			};
+
+			if ( 'telegram' === channel ) {
+				data.bot_token = $( '#sendforce-telegram-bot-token' ).val();
+				data.chat_id   = $( '#sendforce-telegram-chat-id' ).val();
+			} else if ( 'slack' === channel ) {
+				data.webhook_url = $( '#sendforce-slack-webhook' ).val();
+			} else if ( 'discord' === channel ) {
+				data.webhook_url = $( '#sendforce-discord-webhook' ).val();
+			} else if ( 'pushover' === channel ) {
+				data.user_key  = $( '#sendforce-pushover-user-key' ).val();
+				data.api_token = $( '#sendforce-pushover-api-token' ).val();
+			} else if ( 'teams' === channel ) {
+				data.webhook_url = $( '#sendforce-teams-webhook' ).val();
+			} else if ( 'google_chat' === channel ) {
+				data.webhook_url = $( '#sendforce-google-chat-webhook' ).val();
+			} else if ( 'webhook' === channel ) {
+				data.webhook_url = $( '#sendforce-webhook-url' ).val();
+			}
+
+			$btn.prop( 'disabled', true ).text( 'Saving...' );
+
+			$.post( sendForce.ajax_url, data, function( response ) {
+				$btn.prop( 'disabled', false ).text( 'Save' );
+				var $notice = $( '#sendforce-channel-modal-notice' );
+				$notice.removeClass( 'success error sendforce-notice-inline' );
+
+				if ( response.success ) {
+					if ( typeof sendForceChannelData !== 'undefined' ) {
+						if ( ! sendForceChannelData[ channel ] ) { sendForceChannelData[ channel ] = {}; }
+						if ( 'telegram' === channel ) {
+							sendForceChannelData[ channel ].bot_token = data.bot_token;
+							sendForceChannelData[ channel ].chat_id   = data.chat_id;
+						} else if ( 'slack' === channel ) {
+							sendForceChannelData[ channel ].webhook_url = data.webhook_url;
+						} else if ( 'discord' === channel ) {
+							sendForceChannelData[ channel ].webhook_url = data.webhook_url;
+						} else if ( 'pushover' === channel ) {
+							sendForceChannelData[ channel ].user_key  = data.user_key;
+							sendForceChannelData[ channel ].api_token = data.api_token;
+						} else if ( 'teams' === channel ) {
+							sendForceChannelData[ channel ].webhook_url = data.webhook_url;
+						} else if ( 'google_chat' === channel ) {
+							sendForceChannelData[ channel ].webhook_url = data.webhook_url;
+						} else if ( 'webhook' === channel ) {
+							sendForceChannelData[ channel ].webhook_url = data.webhook_url;
+						}
+					}
+					$notice.addClass( 'sendforce-notice-inline success' ).text( response.data ).show();
+				} else {
+					$notice.addClass( 'sendforce-notice-inline error' ).text( response.data || 'Error saving settings.' ).show();
+				}
+			}).fail( function() {
+				$btn.prop( 'disabled', false ).text( 'Save' );
+				$( '#sendforce-channel-modal-notice' ).addClass( 'sendforce-notice-inline error' ).text( 'Request failed.' ).show();
+			});
+		});
+
+		// Alerts: send test alert.
+		$( '#sendforce-channel-test' ).on( 'click', function() {
+			var channel = $( '#sendforce-channel-key' ).val();
+			var $btn    = $( this );
+
+			var data = {
+				action:  'sendforce_send_test_alert',
+				nonce:   sendForce.nonce,
+				channel: channel
+			};
+
+			if ( 'telegram' === channel ) {
+				data.bot_token = $( '#sendforce-telegram-bot-token' ).val();
+				data.chat_id   = $( '#sendforce-telegram-chat-id' ).val();
+			} else if ( 'slack' === channel ) {
+				data.webhook_url = $( '#sendforce-slack-webhook' ).val();
+			} else if ( 'discord' === channel ) {
+				data.webhook_url = $( '#sendforce-discord-webhook' ).val();
+			} else if ( 'pushover' === channel ) {
+				data.user_key  = $( '#sendforce-pushover-user-key' ).val();
+				data.api_token = $( '#sendforce-pushover-api-token' ).val();
+			} else if ( 'teams' === channel ) {
+				data.webhook_url = $( '#sendforce-teams-webhook' ).val();
+			} else if ( 'google_chat' === channel ) {
+				data.webhook_url = $( '#sendforce-google-chat-webhook' ).val();
+			} else if ( 'webhook' === channel ) {
+				data.webhook_url = $( '#sendforce-webhook-url' ).val();
+			}
+
+			$btn.prop( 'disabled', true ).text( 'Sending...' );
+
+			$.post( sendForce.ajax_url, data, function( response ) {
+				$btn.prop( 'disabled', false ).text( 'Send Test' );
+				var $notice = $( '#sendforce-channel-modal-notice' );
+				$notice.removeClass( 'success error sendforce-notice-inline' );
+
+				if ( response.success ) {
+					$notice.addClass( 'sendforce-notice-inline success' ).text( response.data ).show();
+				} else {
+					$notice.addClass( 'sendforce-notice-inline error' ).text( response.data || 'Failed to send test.' ).show();
+				}
+			}).fail( function() {
+				$btn.prop( 'disabled', false ).text( 'Send Test' );
+				$( '#sendforce-channel-modal-notice' ).addClass( 'sendforce-notice-inline error' ).text( 'Request failed.' ).show();
+			});
+		});
+
+		// ----- Copy Debug Info -----
+		$( document ).on( 'click', '#sendforce-copy-debug', function( e ) {
+			e.preventDefault();
+			var $btn    = $( this );
+			var $out    = $( '#sendforce-debug-output' );
+			var $status = $( '#sendforce-debug-status' );
+			$btn.prop( 'disabled', true );
+			$status.text( 'Collecting…' );
+
+			$.post( sendForce.ajax_url, {
+				action: 'sendforce_sysinfo',
+				nonce:  sendForce.nonce
+			}, function( response ) {
+				$btn.prop( 'disabled', false );
+				if ( ! response.success ) {
+					$status.text( response.data || 'Failed to collect debug info.' );
+					return;
+				}
+				var text = response.data.text || '';
+				$out.val( text ).show();
+
+				var copyDone = function() {
+					$status.text( 'Copied to clipboard ✓' );
+				};
+				var copyFail = function() {
+					$status.text( 'Could not auto-copy — select the text above and copy manually.' );
+				};
+
+				if ( navigator.clipboard && window.isSecureContext ) {
+					navigator.clipboard.writeText( text ).then( copyDone ).catch( copyFail );
+				} else {
+					try {
+						$out[0].select();
+						document.execCommand( 'copy' );
+						copyDone();
+					} catch ( err ) {
+						copyFail();
+					}
+				}
+			}).fail( function() {
+				$btn.prop( 'disabled', false );
+				$status.text( 'Request failed.' );
+			});
+		});
+
+	});
+})( jQuery );

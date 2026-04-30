@@ -1,0 +1,143 @@
+<?php
+/**
+ * Gmail / Google Workspace API mailer.
+ *
+ * Uses OAuth 2.0 Client Credentials with a refresh token to send emails
+ * via the Gmail API.
+ *
+ * @package SendForce
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class SendForce_API_Gmail
+ */
+class SendForce_API_Gmail extends SendForce_API_Mailer {
+
+	/**
+	 * Get the provider display name.
+	 *
+	 * @return string
+	 */
+	public function get_name() {
+		return 'Gmail';
+	}
+
+	/**
+	 * Send an email via Gmail API.
+	 *
+	 * @param string|array $to          Recipient(s).
+	 * @param string       $subject     Email subject.
+	 * @param string       $message     Email body.
+	 * @param string|array $headers     Email headers.
+	 * @param array        $attachments Attachments.
+	 * @return bool
+	 */
+	public function send( $to, $subject, $message, $headers = '', $attachments = array() ) {
+		$client_id     = $this->settings['gmail_client_id'] ?? '';
+		$client_secret = SendForce_Mailer::decrypt_password( $this->settings['api_key'] ?? '' );
+		$refresh_token = SendForce_Mailer::decrypt_password( $this->settings['password'] ?? '' );
+		$from_email    = $this->get_from_email();
+		$from_name     = $this->get_from_name();
+
+		if ( empty( $client_id ) || empty( $client_secret ) || empty( $refresh_token ) ) {
+			return false;
+		}
+
+		// Get a fresh access token using the refresh token.
+		$access_token = $this->get_access_token( $client_id, $client_secret, $refresh_token );
+		if ( ! $access_token ) {
+			return false;
+		}
+
+		// Parse headers and recipients.
+		$parsed     = $this->parse_headers( $headers );
+		$recipients = $this->normalize_to( $to );
+
+		// Build raw RFC 2822 email message.
+		$content_type = 'text/html' === $parsed['content_type'] ? 'text/html' : 'text/plain';
+
+		$raw  = 'From: ' . $from_name . ' <' . $from_email . ">\r\n";
+		$raw .= 'To: ' . implode( ', ', $recipients ) . "\r\n";
+
+		if ( ! empty( $parsed['cc'] ) ) {
+			$raw .= 'Cc: ' . implode( ', ', $parsed['cc'] ) . "\r\n";
+		}
+		if ( ! empty( $parsed['bcc'] ) ) {
+			$raw .= 'Bcc: ' . implode( ', ', $parsed['bcc'] ) . "\r\n";
+		}
+		if ( ! empty( $parsed['reply_to'] ) ) {
+			$raw .= 'Reply-To: ' . $parsed['reply_to'] . "\r\n";
+		}
+
+		$raw .= 'Subject: ' . $subject . "\r\n";
+		$raw .= 'MIME-Version: 1.0' . "\r\n";
+		$raw .= 'Content-Type: ' . $content_type . '; charset=UTF-8' . "\r\n";
+		$raw .= 'Content-Transfer-Encoding: base64' . "\r\n";
+		$raw .= "\r\n";
+		$raw .= chunk_split( base64_encode( $message ) );
+
+		// URL-safe base64 encode as required by Gmail API.
+		$encoded = rtrim( strtr( base64_encode( $raw ), '+/', '-_' ), '=' );
+
+		// Send via Gmail API.
+		$url = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+
+		$response = wp_remote_post(
+			$url,
+			array(
+				'timeout' => 30,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $access_token,
+					'Content-Type'  => 'application/json',
+				),
+				'body'    => wp_json_encode( array( 'raw' => $encoded ) ),
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return false;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		return ( 200 === $code );
+	}
+
+	/**
+	 * Get an OAuth 2.0 access token using a refresh token.
+	 *
+	 * @param string $client_id     Google OAuth Client ID.
+	 * @param string $client_secret Google OAuth Client Secret.
+	 * @param string $refresh_token OAuth Refresh Token.
+	 * @return string|false Access token or false on failure.
+	 */
+	private function get_access_token( $client_id, $client_secret, $refresh_token ) {
+		$response = wp_remote_post(
+			'https://oauth2.googleapis.com/token',
+			array(
+				'timeout' => 15,
+				'body'    => array(
+					'grant_type'    => 'refresh_token',
+					'client_id'     => $client_id,
+					'client_secret' => $client_secret,
+					'refresh_token' => $refresh_token,
+				),
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return false;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $code ) {
+			return false;
+		}
+
+		$body = json_decode( wp_remote_retrieve_body( $response ), true );
+		return $body['access_token'] ?? false;
+	}
+}
