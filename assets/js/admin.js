@@ -629,8 +629,14 @@
 
 		// ----- Helper: build a table row for a connection -----
 		function sfConnBuildRow( conn ) {
-			var editBtn   = '<button type="button" class="sendforce-btn-link sendforce-edit-connection" data-id="' + sfEsc( conn.id ) + '">Edit</button>';
-			var deleteBtn = '<button type="button" class="sendforce-btn-link sendforce-text-danger sendforce-delete-connection" data-id="' + sfEsc( conn.id ) + '">Delete</button>';
+			var editBtn   = '<button type="button" class="sendforce-action-btn sendforce-action-btn-edit sendforce-edit-connection" data-id="' + sfEsc( conn.id ) + '" title="Edit" aria-label="Edit connection">' +
+				'<span class="dashicons dashicons-edit" aria-hidden="true"></span>' +
+				'<span class="sendforce-action-btn-label">Edit</span>' +
+				'</button>';
+			var deleteBtn = '<button type="button" class="sendforce-action-btn sendforce-action-btn-delete sendforce-delete-connection" data-id="' + sfEsc( conn.id ) + '" title="Delete" aria-label="Delete connection">' +
+				'<span class="dashicons dashicons-trash" aria-hidden="true"></span>' +
+				'<span class="sendforce-action-btn-label">Delete</span>' +
+				'</button>';
 			var $tr = $( '<tr></tr>' ).attr( 'data-conn-id', conn.id );
 			$tr.html(
 				'<td><strong>' + sfEsc( conn.label || conn.provider ) + '</strong></td>' +

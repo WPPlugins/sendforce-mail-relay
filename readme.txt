@@ -1,15 +1,15 @@
-=== SendForce Mail Relay ===
+=== SendForce Mail SMTP — Free WP SMTP & API Plugin for Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail & Gmail ===
 Contributors: shiponkarmakar
 Donate link: https://profiles.wordpress.org/shiponkarmakar/
-Tags: smtp, email, mail, email log, mailer
+Tags: smtp, wp smtp, email log, mailer, email api
 Requires at least: 5.9
 Tested up to: 6.9
-Stable tag: 1.0.6
+Stable tag: 1.0.7
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Configure WordPress to send emails via SMTP or HTTP API with provider presets, full email logging, queue management, and retry.
+Free WordPress SMTP & email-API plugin. Send via Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail, Gmail API & 15+ more — with email log, queue, retry & failure alerts.
 
 == Description ==
 
@@ -302,6 +302,13 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 == Changelog ==
 
+= 1.0.7 =
+* Updated the public plugin display name to "SendForce Mail SMTP — Free WP SMTP & API Plugin for Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail & Gmail" so the WordPress.org search index correctly matches users looking for SMTP / API integrations with these specific providers. Internal slug, code, classes, and admin sidebar label are unchanged.
+* Rewrote the short description and `Description:` plugin header for better discoverability.
+* Refreshed the readme `Tags` to the highest-volume search terms in this category (smtp, wp smtp, email log, mailer, email api).
+* Polished the connection-row Edit / Delete buttons with dashicons, hover states, and proper destructive styling for the delete action.
+* Added sub-menu entries (Dashboard, Settings, Email Log, Email Queue, Email Test, Alerts) under the SF Mail Relay sidebar item, plus a `submenu_file` filter so the active tab is highlighted correctly when deep-linked.
+
 = 1.0.6 =
 * Shortened the WordPress admin sidebar label from "SendForce Mail Relay" to "SF Mail Relay" so it fits on a single line. The full plugin name is preserved everywhere else (page title, dashboard widget, alerts, email subjects).
 * Added sub-menu entries under SF Mail Relay — Dashboard, Settings, Email Log, Email Queue, Email Test, Alerts — so each tab is reachable directly from the sidebar fly-out.
@@ -362,6 +369,9 @@ We recommend adding a note to your site's privacy policy if you log email conten
 * Modern admin dashboard with connection status and 7-day send chart.
 
 == Upgrade Notice ==
+
+= 1.0.7 =
+SEO-focused release: updated the public WordPress.org display name to match common SMTP / email-API search terms. Polished connection action buttons. No functional changes.
 
 = 1.0.4 =
 WordPress.org compliance release: comprehensive External Services documentation, Chart.js 4.5.0, removed inline scripts/styles, surfaced real provider error messages, hardened secret redaction.

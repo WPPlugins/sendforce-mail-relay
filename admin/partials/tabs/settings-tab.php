@@ -120,13 +120,19 @@ $sendforce_connections = array_values(
 							<td><?php echo esc_html( $sendforce_pdata['label'] ?? ucfirst( $sendforce_conn_provider ) ); ?></td>
 							<td><?php echo esc_html( $sendforce_conn_type ); ?></td>
 							<td class="sendforce-conn-actions">
-								<button type="button" class="sendforce-btn-link sendforce-edit-connection"
-									data-id="<?php echo esc_attr( $sendforce_conn['id'] ); ?>">
-									<?php esc_html_e( 'Edit', 'sendforce-mail-relay' ); ?>
+								<button type="button" class="sendforce-action-btn sendforce-action-btn-edit sendforce-edit-connection"
+									data-id="<?php echo esc_attr( $sendforce_conn['id'] ); ?>"
+									aria-label="<?php esc_attr_e( 'Edit connection', 'sendforce-mail-relay' ); ?>"
+									title="<?php esc_attr_e( 'Edit', 'sendforce-mail-relay' ); ?>">
+									<span class="dashicons dashicons-edit" aria-hidden="true"></span>
+									<span class="sendforce-action-btn-label"><?php esc_html_e( 'Edit', 'sendforce-mail-relay' ); ?></span>
 								</button>
-								<button type="button" class="sendforce-btn-link sendforce-text-danger sendforce-delete-connection"
-									data-id="<?php echo esc_attr( $sendforce_conn['id'] ); ?>">
-									<?php esc_html_e( 'Delete', 'sendforce-mail-relay' ); ?>
+								<button type="button" class="sendforce-action-btn sendforce-action-btn-delete sendforce-delete-connection"
+									data-id="<?php echo esc_attr( $sendforce_conn['id'] ); ?>"
+									aria-label="<?php esc_attr_e( 'Delete connection', 'sendforce-mail-relay' ); ?>"
+									title="<?php esc_attr_e( 'Delete', 'sendforce-mail-relay' ); ?>">
+									<span class="dashicons dashicons-trash" aria-hidden="true"></span>
+									<span class="sendforce-action-btn-label"><?php esc_html_e( 'Delete', 'sendforce-mail-relay' ); ?></span>
 								</button>
 							</td>
 						</tr>

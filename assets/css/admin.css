@@ -3263,6 +3263,66 @@
 	font-size: 12px;
 }
 
+/* Polished Edit / Delete row-action buttons */
+.sendforce-action-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 12px;
+	margin-left: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1;
+	color: var(--sf-text-secondary, #475569);
+	background: #fff;
+	border: 1px solid var(--sf-border, #E2E8F0);
+	border-radius: 6px;
+	cursor: pointer;
+	transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.sendforce-action-btn .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+	line-height: 1;
+}
+.sendforce-action-btn:hover,
+.sendforce-action-btn:focus {
+	outline: none;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+}
+
+/* Edit — neutral indigo on hover */
+.sendforce-action-btn-edit:hover,
+.sendforce-action-btn-edit:focus {
+	color: #4F46E5;
+	border-color: #C7D2FE;
+	background: #EEF2FF;
+}
+
+/* Delete — destructive red on hover */
+.sendforce-action-btn-delete {
+	color: #B91C1C;
+	border-color: #FECACA;
+	background: #FEF2F2;
+}
+.sendforce-action-btn-delete:hover,
+.sendforce-action-btn-delete:focus {
+	color: #fff;
+	background: #DC2626;
+	border-color: #DC2626;
+}
+
+/* Hide the text label on narrow viewports — icon-only */
+@media (max-width: 782px) {
+	.sendforce-action-btn-label {
+		display: none;
+	}
+	.sendforce-action-btn {
+		padding: 6px 8px;
+	}
+}
+
 /* Connection badges */
 .sendforce-conn-badge {
 	display: inline-block;
