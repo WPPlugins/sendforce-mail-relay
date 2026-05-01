@@ -31,12 +31,10 @@ class SendForce_API_Moosend extends SendForce_API_Mailer {
 			'Subject' => $subject,
 		);
 
-		if ( 'text/html' === $parsed['content_type'] ) {
-			$body['Content'] = $message;
-		} else {
-			$body['Content'] = $message;
-			$body['IsContentHtml'] = false;
-		}
+		// Moosend's API treats unset IsContentHtml inconsistently — set it
+		// explicitly in BOTH paths so the rendering matches what the user sent.
+		$body['Content']       = $message;
+		$body['IsContentHtml'] = ( 'text/html' === $parsed['content_type'] );
 
 		if ( ! empty( $parsed['cc'] ) ) {
 			$body['Cc'] = implode( ', ', $parsed['cc'] );
