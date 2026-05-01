@@ -33,6 +33,33 @@ class SendForce_Mailer {
 	private $fallback_settings = null;
 
 	/**
+	 * Set to true by attempt_fallback() the moment a fallback send succeeds,
+	 * so send_via_api() can return TRUE to wp_mail() in the same request.
+	 * Reset at the start of every send.
+	 *
+	 * @var bool
+	 */
+	private $fallback_just_succeeded = false;
+
+	/**
+	 * Globally-readable signal that the most recent send attempt in THIS
+	 * request was recovered via the fallback connection. Static so the
+	 * test-email AJAX handler (and any external listener) can read it
+	 * without holding a reference to the mailer instance.
+	 *
+	 * @var bool
+	 */
+	public static $last_send_used_fallback = false;
+
+	/**
+	 * Human-readable label of the fallback connection used in the most recent
+	 * send (for display in the test-email success message).
+	 *
+	 * @var string
+	 */
+	public static $last_fallback_label = '';
+
+	/**
 	 * Connection-config keys merged from a sendforce_connections row into the
 	 * working settings array.
 	 *
@@ -199,6 +226,11 @@ class SendForce_Mailer {
 	 * @return bool|null True if sent via API, null to fall back to SMTP.
 	 */
 	public function send_via_api( $return, $atts ) {
+		// Reset the fallback signals at the start of every send.
+		$this->fallback_just_succeeded   = false;
+		self::$last_send_used_fallback   = false;
+		self::$last_fallback_label       = '';
+
 		$provider = $this->settings['provider'] ?? '';
 		$mailer   = SendForce_API_Mailer::get_instance( $provider, $this->settings );
 
@@ -244,25 +276,37 @@ class SendForce_Mailer {
 		if ( $sent ) {
 			// Trigger WordPress core hook for logging.
 			do_action( 'wp_mail_succeeded', $atts ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
-		} else {
-			// Build a useful error: include the HTTP status and response snippet
-			// returned by the provider so users can actually diagnose the problem
-			// (e.g. unverified sender domain, wrong region endpoint, bad key).
-			$message = sprintf(
-				/* translators: %s: provider name */
-				__( 'Failed to send email via %s API.', 'sendforce-mail-relay' ),
-				$mailer->get_name()
-			);
-			if ( ! empty( $debug['resp_code'] ) || ! empty( $debug['resp_body'] ) ) {
-				$message .= ' [HTTP ' . ( $debug['resp_code'] ?? 0 ) . '] '
-					. mb_strimwidth( (string) ( $debug['resp_body'] ?? '' ), 0, 600, '…' );
-			}
-
-			$error = new WP_Error( 'sendforce_api_error', $message, $atts );
-			do_action( 'wp_mail_failed', $error ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+			return true;
 		}
 
-		return $sent;
+		// Primary failed. If a fallback is configured, try it INLINE so wp_mail()
+		// returns true on fallback success (the test-email UI and any plugin
+		// listening for the wp_mail return value see the fallback as a success).
+		// We also still fire wp_mail_failed below so the logger records the
+		// primary failure for the audit trail.
+		$primary_msg = sprintf(
+			/* translators: %s: provider name */
+			__( 'Failed to send email via %s API.', 'sendforce-mail-relay' ),
+			$mailer->get_name()
+		);
+		if ( ! empty( $debug['resp_code'] ) || ! empty( $debug['resp_body'] ) ) {
+			$primary_msg .= ' [HTTP ' . ( $debug['resp_code'] ?? 0 ) . '] '
+				. mb_strimwidth( (string) ( $debug['resp_body'] ?? '' ), 0, 600, '…' );
+		}
+
+		$primary_error = new WP_Error( 'sendforce_api_error', $primary_msg, $atts );
+		do_action( 'wp_mail_failed', $primary_error ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook. Logger records the failed primary attempt.
+
+		// At this point attempt_fallback() (priority 5 listener) has already
+		// fired and tried the fallback. If it succeeded the listener flipped
+		// our instance flag — return TRUE to wp_mail so plugins waiting on
+		// the return value see the send as successful.
+		if ( $this->fallback_just_succeeded ) {
+			return true;
+		}
+
+		// No fallback configured, or fallback also failed.
+		return false;
 	}
 
 	/**
@@ -344,6 +388,37 @@ class SendForce_Mailer {
 			$atts['_sendforce_debug'] = $debug;
 		}
 		do_action( 'wp_mail_succeeded', $atts ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+
+		// Signal back to send_via_api() so wp_mail() returns TRUE — otherwise
+		// the test-email UI and any plugin reading the wp_mail return value
+		// would see the original primary failure as the final result.
+		$this->fallback_just_succeeded = true;
+
+		// Expose globally for the test-email handler / external listeners.
+		self::$last_send_used_fallback = true;
+		self::$last_fallback_label     = $this->resolve_fallback_label();
+	}
+
+	/**
+	 * Look up the human-readable label of the configured fallback connection.
+	 *
+	 * @return string
+	 */
+	private function resolve_fallback_label() {
+		$id = $this->settings['fallback_connection'] ?? '';
+		if ( 'phpmail' === $id ) {
+			return 'PHP Mail';
+		}
+		if ( empty( $id ) ) {
+			return '';
+		}
+		$conns = get_option( 'sendforce_connections', array() );
+		foreach ( $conns as $c ) {
+			if ( isset( $c['id'] ) && $c['id'] === $id ) {
+				return ! empty( $c['label'] ) ? $c['label'] : ( $c['provider'] ?? '' );
+			}
+		}
+		return '';
 	}
 
 	/**

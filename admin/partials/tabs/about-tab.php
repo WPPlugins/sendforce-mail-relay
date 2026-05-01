@@ -78,7 +78,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 							</div>
 							<div>
 								<h4><?php esc_html_e( 'Multiple SMTP Connections', 'sendforce-mail-relay' ); ?></h4>
-								<p><?php esc_html_e( 'Add unlimited SMTP or API connections and set a default with automatic fallback.', 'sendforce-mail-relay' ); ?></p>
+								<p><?php esc_html_e( 'Add unlimited SMTP or API connections and set a primary with automatic fallback.', 'sendforce-mail-relay' ); ?></p>
 							</div>
 						</div>
 

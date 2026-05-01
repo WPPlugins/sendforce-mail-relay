@@ -111,7 +111,7 @@ $sendforce_connections = array_values(
 							<td>
 								<strong><?php echo esc_html( $sendforce_conn_label ); ?></strong>
 								<?php if ( $sendforce_is_default ) : ?>
-									<span class="sendforce-conn-badge sendforce-conn-badge-active"><?php esc_html_e( 'Default', 'sendforce-mail-relay' ); ?></span>
+									<span class="sendforce-conn-badge sendforce-conn-badge-active"><?php esc_html_e( 'Primary', 'sendforce-mail-relay' ); ?></span>
 								<?php endif; ?>
 								<?php if ( $sendforce_is_fallback ) : ?>
 									<span class="sendforce-conn-badge sendforce-conn-badge-fallback"><?php esc_html_e( 'Fallback', 'sendforce-mail-relay' ); ?></span>
@@ -455,9 +455,9 @@ $sendforce_connections = array_values(
 				</div>
 				<div class="sendforce-card-body">
 
-					<!-- Default Connection -->
+					<!-- Primary Connection -->
 					<div class="sendforce-gs-section">
-						<p class="sendforce-gs-section-title"><?php esc_html_e( 'Default Connection', 'sendforce-mail-relay' ); ?></p>
+						<p class="sendforce-gs-section-title"><?php esc_html_e( 'Primary Connection', 'sendforce-mail-relay' ); ?></p>
 						<select name="sendforce_settings[default_connection]" class="sendforce-select sendforce-select-full">
 							<option value="" <?php selected( $sendforce_default_connection, '' ); ?>><?php esc_html_e( '— None —', 'sendforce-mail-relay' ); ?></option>
 							<?php foreach ( $sendforce_connections as $sendforce_conn ) :
@@ -488,7 +488,7 @@ $sendforce_connections = array_values(
 							</option>
 							<?php endforeach; ?>
 						</select>
-						<span class="sendforce-help"><?php esc_html_e( 'Used if the default connection fails.', 'sendforce-mail-relay' ); ?></span>
+						<span class="sendforce-help"><?php esc_html_e( 'Used if the primary connection fails.', 'sendforce-mail-relay' ); ?></span>
 					</div>
 
 					<hr class="sendforce-gs-divider">

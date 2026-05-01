@@ -1011,26 +1011,43 @@ class SendForce_Admin {
 		remove_action( 'wp_mail_failed', $fail_callback );
 
 		if ( $sent ) {
-			$msg = __( 'Test email sent! Check your inbox and spam folder.', 'sendforce-mail-relay' );
+			// Was the email actually delivered via the fallback connection?
+			$used_fallback   = ! empty( SendForce_Mailer::$last_send_used_fallback );
+			$fallback_label  = SendForce_Mailer::$last_fallback_label;
 
-			// Check if SMTP was actually used (debug log should contain SMTP conversation).
-			// Skip this warning for API and PHP Mail modes where no SMTP log is expected.
-			if ( empty( $debug_log ) && 'api' !== $connection_type && 'phpmail' !== $provider ) {
-				$msg .= "\n\n" . __( 'WARNING: No SMTP log was captured. Your email may have been sent via PHP mail() instead of SMTP. Check if another plugin is overriding email settings.', 'sendforce-mail-relay' );
-			} elseif ( false === stripos( $debug_log, 'SERVER -> CLIENT' ) && false === stripos( $debug_log, 'SERVER->CLIENT' ) ) {
-				$msg .= "\n\n" . __( 'WARNING: SMTP connection may not have completed properly.', 'sendforce-mail-relay' );
-			} else {
-				// Check authentication.
-				if ( false !== stripos( $debug_log, '235' ) ) {
-					$msg .= "\n" . __( 'SMTP Authentication: OK', 'sendforce-mail-relay' );
+			if ( $used_fallback ) {
+				// Primary failed but fallback succeeded — show that explicitly.
+				$msg = sprintf(
+					/* translators: 1: primary provider name, 2: fallback connection label */
+					__( 'Test email sent via the fallback connection (%2$s). The primary connection (%1$s) failed; the fallback recovered the send. Check your inbox and spam folder.', 'sendforce-mail-relay' ),
+					ucfirst( $provider ),
+					$fallback_label ? $fallback_label : __( 'fallback', 'sendforce-mail-relay' )
+				);
+				if ( ! empty( $mail_error ) ) {
+					$msg .= "\n\n" . __( 'Primary failure reason:', 'sendforce-mail-relay' ) . "\n" . $mail_error;
 				}
-				// Check if server accepted the message.
-				if ( preg_match( '/250.*(?:OK|queued|Accepted|id=)/i', $debug_log ) ) {
-					$msg .= "\n" . __( 'SMTP Server: Message accepted for delivery', 'sendforce-mail-relay' );
+			} else {
+				$msg = __( 'Test email sent! Check your inbox and spam folder.', 'sendforce-mail-relay' );
+
+				// SMTP-specific sanity checks. Skip them entirely when the
+				// active connection is API or PHP-Mail (no SMTP debug expected).
+				if ( 'api' !== $connection_type && 'phpmail' !== $provider ) {
+					if ( empty( $debug_log ) ) {
+						$msg .= "\n\n" . __( 'WARNING: No SMTP log was captured. Your email may have been sent via PHP mail() instead of SMTP. Check if another plugin is overriding email settings.', 'sendforce-mail-relay' );
+					} elseif ( false === stripos( $debug_log, 'SERVER -> CLIENT' ) && false === stripos( $debug_log, 'SERVER->CLIENT' ) ) {
+						$msg .= "\n\n" . __( 'WARNING: SMTP connection may not have completed properly.', 'sendforce-mail-relay' );
+					} else {
+						if ( false !== stripos( $debug_log, '235' ) ) {
+							$msg .= "\n" . __( 'SMTP Authentication: OK', 'sendforce-mail-relay' );
+						}
+						if ( preg_match( '/250.*(?:OK|queued|Accepted|id=)/i', $debug_log ) ) {
+							$msg .= "\n" . __( 'SMTP Server: Message accepted for delivery', 'sendforce-mail-relay' );
+						}
+					}
 				}
 			}
 
-			// Append truncated SMTP log.
+			// Append truncated SMTP log when present (helpful even on fallback path).
 			if ( ! empty( $debug_log ) ) {
 				$msg .= "\n\nSMTP Debug Log:" . substr( $debug_log, 0, 1200 );
 			}

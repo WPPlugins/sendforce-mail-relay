@@ -456,10 +456,10 @@
 						}
 					}
 
-					// Update sidebar Default/Fallback selects.
+					// Update sidebar Primary/Fallback selects.
 					sfConnUpdateSelects( conn );
 
-					// Auto-set as Default Connection if none is selected yet.
+					// Auto-set as Primary Connection if none is selected yet.
 					var $defaultSelect = $( 'select[name="sendforce_settings[default_connection]"]' );
 					if ( $defaultSelect.length && ! $defaultSelect.val() ) {
 						$defaultSelect.val( conn.id );
@@ -647,7 +647,7 @@
 			return $tr;
 		}
 
-		// ----- Helper: update Default/Fallback selects after add/save -----
+		// ----- Helper: update Primary/Fallback selects after add/save -----
 		function sfConnUpdateSelects( conn ) {
 			var $default  = $( 'select[name="sendforce_settings[default_connection]"]' );
 			var $fallback = $( 'select[name="sendforce_settings[fallback_connection]"]' );
