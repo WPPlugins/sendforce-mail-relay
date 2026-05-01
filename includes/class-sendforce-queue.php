@@ -124,6 +124,19 @@ class SendForce_Queue {
 		$batch_size = isset( $settings['batch_size'] ) ? absint( $settings['batch_size'] ) : 50;
 		$now        = current_time( 'mysql' );
 
+		// Recover orphaned rows. When we mark a row 'processing' below, we also
+		// set next_retry_at to NOW+10min as a self-expiring lease. If the
+		// previous batch crashed before flipping the row to 'sent'/'failed',
+		// the lease eventually expires and we flip the row back to 'queued'
+		// so it gets retried on a future cron run.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name is from $wpdb->prefix + literal; $now is parameterized.
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$wpdb->prefix}sendforce_queue SET status = 'queued' WHERE status = 'processing' AND next_retry_at < %s",
+				$now
+			)
+		);
+
 		$emails = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
 				"SELECT * FROM {$wpdb->prefix}sendforce_queue
@@ -142,13 +155,21 @@ class SendForce_Queue {
 			return;
 		}
 
+		// Compute the lease expiry once per batch — every row claimed below gets
+		// the same lease time. If the batch crashes, orphan recovery (above) will
+		// reclaim these rows on the next cron run after the lease expires.
+		$lease_expires = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp', true ) + ( 10 * MINUTE_IN_SECONDS ) );
+
 		foreach ( $emails as $email ) {
-			// Mark as processing.
+			// Mark as processing AND extend the lease.
 			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 				$wpdb->prefix . 'sendforce_queue',
-				array( 'status' => 'processing' ),
+				array(
+					'status'        => 'processing',
+					'next_retry_at' => $lease_expires,
+				),
 				array( 'id' => $email->id ),
-				array( '%s' ),
+				array( '%s', '%s' ),
 				array( '%d' )
 			);
 
