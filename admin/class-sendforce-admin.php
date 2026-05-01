@@ -1024,7 +1024,11 @@ class SendForce_Admin {
 					$fallback_label ? $fallback_label : __( 'fallback', 'sendforce-mail-relay' )
 				);
 				if ( ! empty( $mail_error ) ) {
-					$msg .= "\n\n" . __( 'Primary failure reason:', 'sendforce-mail-relay' ) . "\n" . $mail_error;
+					// Defense-in-depth: provider error messages are echoed back
+					// from third-party APIs and could in theory contain HTML.
+					// The client renders this via .text() so XSS is already
+					// blocked, but stripping tags here keeps the log/UI clean.
+					$msg .= "\n\n" . __( 'Primary failure reason:', 'sendforce-mail-relay' ) . "\n" . wp_strip_all_tags( $mail_error );
 				}
 			} else {
 				$msg = __( 'Test email sent! Check your inbox and spam folder.', 'sendforce-mail-relay' );
@@ -1054,7 +1058,7 @@ class SendForce_Admin {
 
 			wp_send_json_success( $msg );
 		} else {
-			$msg = ! empty( $mail_error ) ? $mail_error : __( 'wp_mail() returned false.', 'sendforce-mail-relay' );
+			$msg = ! empty( $mail_error ) ? wp_strip_all_tags( $mail_error ) : __( 'wp_mail() returned false.', 'sendforce-mail-relay' );
 
 			if ( ! empty( $debug_log ) ) {
 				$msg .= "\n\nSMTP Debug Log:" . substr( $debug_log, 0, 1200 );

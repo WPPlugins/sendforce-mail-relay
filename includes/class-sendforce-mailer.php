@@ -415,7 +415,10 @@ class SendForce_Mailer {
 		$conns = get_option( 'sendforce_connections', array() );
 		foreach ( $conns as $c ) {
 			if ( isset( $c['id'] ) && $c['id'] === $id ) {
-				return ! empty( $c['label'] ) ? $c['label'] : ( $c['provider'] ?? '' );
+				$label = ! empty( $c['label'] ) ? $c['label'] : ( $c['provider'] ?? '' );
+				// Sanitize on read — labels are user-supplied and end up in the
+				// admin UI / log; we never trust DB content blindly.
+				return sanitize_text_field( (string) $label );
 			}
 		}
 		return '';
@@ -428,13 +431,31 @@ class SendForce_Mailer {
 	 * @return bool
 	 */
 	private function fallback_via_phpmail( $atts ) {
-		$to      = is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : (string) $atts['to'];
-		$subject = (string) ( $atts['subject'] ?? '' );
-		$body    = (string) ( $atts['message'] ?? '' );
-		$headers = $atts['headers'] ?? '';
-		if ( is_array( $headers ) ) {
-			$headers = implode( "\r\n", $headers );
+		// Strip CR/LF from every input before handing it to mail() to prevent
+		// header injection (a malicious wp_mail filter could pass headers with
+		// embedded newlines, allowing extra recipients / spoofed envelope).
+		$strip_crlf = static function ( $value ) {
+			return is_string( $value ) ? str_replace( array( "\r", "\n", "\0" ), '', $value ) : $value;
+		};
+
+		$to_raw  = is_array( $atts['to'] ) ? implode( ',', $atts['to'] ) : (string) $atts['to'];
+		$to      = $strip_crlf( $to_raw );
+		$subject = $strip_crlf( (string) ( $atts['subject'] ?? '' ) );
+		$body    = (string) ( $atts['message'] ?? '' ); // body intentionally NOT stripped — newlines are valid here.
+
+		$raw_headers = $atts['headers'] ?? '';
+		if ( ! is_array( $raw_headers ) ) {
+			$raw_headers = explode( "\n", str_replace( "\r\n", "\n", (string) $raw_headers ) );
 		}
+		$safe_headers = array();
+		foreach ( $raw_headers as $h ) {
+			$h = $strip_crlf( (string) $h );
+			if ( '' !== trim( $h ) ) {
+				$safe_headers[] = $h;
+			}
+		}
+		$headers = implode( "\r\n", $safe_headers );
+
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_mail -- explicit PHP-mail fallback path requested by the user via the fallback connection setting.
 		return @mail( $to, $subject, $body, $headers );
 	}
@@ -525,7 +546,7 @@ class SendForce_Mailer {
 				$attachments = array_filter( array_map( 'trim', explode( "\n", str_replace( "\r\n", "\n", (string) $attachments ) ) ) );
 			}
 			foreach ( $attachments as $att ) {
-				if ( $att && file_exists( $att ) ) {
+				if ( $att && self::is_safe_attachment_path( $att ) ) {
 					$mailer->addAttachment( $att );
 				}
 			}
@@ -693,5 +714,49 @@ class SendForce_Mailer {
 	 */
 	private static function get_encryption_key() {
 		return hash( 'sha256', wp_salt( 'auth' ) . 'sendforce' );
+	}
+
+	/**
+	 * Validate that an attachment path is safe to attach. Prevents path
+	 * traversal and reading of arbitrary OS files (e.g. /etc/passwd) via
+	 * a malicious wp_mail filter.
+	 *
+	 * Acceptable: paths inside ABSPATH or WP_CONTENT_DIR or WP_PLUGIN_DIR
+	 * or the system temp directory (most plugins write attachments to one
+	 * of these). Anything outside is rejected.
+	 *
+	 * @param string $path Attachment path.
+	 * @return bool
+	 */
+	public static function is_safe_attachment_path( $path ) {
+		if ( ! is_string( $path ) || '' === $path ) {
+			return false;
+		}
+		if ( ! file_exists( $path ) || ! is_file( $path ) ) {
+			return false;
+		}
+
+		$real = realpath( $path );
+		if ( false === $real ) {
+			return false;
+		}
+
+		$allowed_roots = array(
+			realpath( ABSPATH ),
+			defined( 'WP_CONTENT_DIR' ) ? realpath( WP_CONTENT_DIR ) : null,
+			defined( 'WP_PLUGIN_DIR' ) ? realpath( WP_PLUGIN_DIR ) : null,
+			realpath( sys_get_temp_dir() ),
+		);
+		$upload = wp_upload_dir();
+		if ( ! empty( $upload['basedir'] ) ) {
+			$allowed_roots[] = realpath( $upload['basedir'] );
+		}
+
+		foreach ( $allowed_roots as $root ) {
+			if ( $root && 0 === strpos( $real, $root . DIRECTORY_SEPARATOR ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }
