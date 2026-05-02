@@ -120,6 +120,21 @@ class SendForce_Activator {
 			PRIMARY KEY  (id),
 			KEY status (status),
 			KEY next_retry_at (next_retry_at)
+		) $charset_collate;
+
+		CREATE TABLE {$wpdb->prefix}sendforce_routes (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			label varchar(190) NOT NULL DEFAULT '',
+			priority int(11) NOT NULL DEFAULT 0,
+			enabled tinyint(1) NOT NULL DEFAULT 1,
+			conditions longtext NOT NULL,
+			action_type varchar(20) NOT NULL DEFAULT 'connection',
+			action_value text NOT NULL,
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY priority (priority),
+			KEY enabled (enabled)
 		) $charset_collate;";
 
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';

@@ -22,7 +22,7 @@ class SendForce_Admin {
 	 *
 	 * @var array
 	 */
-	private $tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts' );
+	private $tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming' );
 
 	/**
 	 * Known conflicting SMTP/mail plugins: [ plugin-file => display-name ]
@@ -73,6 +73,14 @@ class SendForce_Admin {
 		add_action( 'wp_ajax_sendforce_delete_connection', array( $this, 'ajax_delete_connection' ) );
 		add_action( 'wp_ajax_sendforce_chart_data', array( $this, 'ajax_chart_data' ) );
 		add_action( 'wp_ajax_sendforce_sysinfo', array( $this, 'ajax_sysinfo' ) );
+
+		// Smart Routing AJAX endpoints.
+		add_action( 'wp_ajax_sendforce_get_route', array( $this, 'ajax_get_route' ) );
+		add_action( 'wp_ajax_sendforce_save_route', array( $this, 'ajax_save_route' ) );
+		add_action( 'wp_ajax_sendforce_delete_route', array( $this, 'ajax_delete_route' ) );
+		add_action( 'wp_ajax_sendforce_reorder_routes', array( $this, 'ajax_reorder_routes' ) );
+		add_action( 'wp_ajax_sendforce_test_route', array( $this, 'ajax_test_route' ) );
+		add_action( 'wp_ajax_sendforce_toggle_routing', array( $this, 'ajax_toggle_routing' ) );
 
 		// admin-post handlers (file download).
 		add_action( 'admin_post_sendforce_export_logs', array( $this, 'handle_export_logs' ) );
@@ -276,6 +284,7 @@ class SendForce_Admin {
 		$submenus = array(
 			'dashboard'  => __( 'Dashboard', 'sendforce-mail-relay' ),
 			'settings'   => __( 'Settings', 'sendforce-mail-relay' ),
+			'routing'    => __( 'Routing', 'sendforce-mail-relay' ),
 			'email-log'  => __( 'Email Log', 'sendforce-mail-relay' ),
 			'queue'      => __( 'Email Queue', 'sendforce-mail-relay' ),
 			'email-test' => __( 'Email Test', 'sendforce-mail-relay' ),
@@ -407,6 +416,14 @@ class SendForce_Admin {
 			SENDFORCE_PLUGIN_URL . 'assets/css/oauth.css',
 			array( 'sendforce-admin' ),
 			SENDFORCE_VERSION
+		);
+
+		wp_enqueue_script(
+			'sendforce-routing',
+			SENDFORCE_PLUGIN_URL . 'assets/js/routing.js',
+			array( 'jquery', 'sendforce-admin' ),
+			SENDFORCE_VERSION,
+			true
 		);
 
 		wp_enqueue_script(
@@ -1605,5 +1622,260 @@ class SendForce_Admin {
 			return "'" . $value;
 		}
 		return $value;
+	}
+
+	/* ---------------------------------------------------------------- */
+	/* Smart Routing — AJAX handlers                                     */
+	/* ---------------------------------------------------------------- */
+
+	/**
+	 * Common guard for all routing AJAX endpoints.
+	 */
+	private function routing_ajax_guard() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+	}
+
+	/**
+	 * AJAX: fetch a single route for editing.
+	 */
+	public function ajax_get_route() {
+		$this->routing_ajax_guard();
+		global $wpdb;
+		$id   = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+		$row  = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}sendforce_routes WHERE id = %d", $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+		if ( ! $row ) {
+			wp_send_json_error( __( 'Route not found.', 'sendforce-mail-relay' ) );
+		}
+		$row['conditions'] = json_decode( $row['conditions'], true );
+		wp_send_json_success( $row );
+	}
+
+	/**
+	 * AJAX: create or update a routing rule.
+	 */
+	public function ajax_save_route() {
+		$this->routing_ajax_guard();
+		global $wpdb;
+		$id           = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+		$label        = isset( $_POST['label'] ) ? sanitize_text_field( wp_unslash( $_POST['label'] ) ) : '';
+		$enabled      = ! empty( $_POST['enabled'] ) ? 1 : 0;
+		$action_type  = isset( $_POST['action_type'] ) ? sanitize_key( wp_unslash( $_POST['action_type'] ) ) : 'connection';
+		$action_value = isset( $_POST['action_value'] ) ? sanitize_text_field( wp_unslash( $_POST['action_value'] ) ) : '';
+
+		$action_type = in_array( $action_type, array( 'connection', 'roundrobin' ), true ) ? $action_type : 'connection';
+
+		// Sanitize conditions array.
+		$raw_conds  = isset( $_POST['conditions'] ) ? wp_unslash( $_POST['conditions'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+		$conditions = array();
+		if ( is_array( $raw_conds ) ) {
+			$allowed_types = array( 'to_domain', 'to_pattern', 'from_email', 'from_domain', 'source_plugin', 'subject_contains', 'time_between', 'weekday' );
+			$allowed_ops   = array( 'equals', 'not_equals', 'contains', 'starts_with', 'ends_with' );
+			foreach ( $raw_conds as $c ) {
+				if ( ! is_array( $c ) ) {
+					continue;
+				}
+				$ct = isset( $c['type'] )  ? sanitize_key( $c['type'] )  : '';
+				$co = isset( $c['op'] )    ? sanitize_key( $c['op'] )    : 'equals';
+				$cv = isset( $c['value'] ) ? sanitize_text_field( $c['value'] ) : '';
+				if ( ! in_array( $ct, $allowed_types, true ) ) {
+					continue;
+				}
+				if ( ! in_array( $co, $allowed_ops, true ) ) {
+					$co = 'equals';
+				}
+				// Skip blank-value conditions — they would never match anything
+				// useful and would cause "always false" rules. The frontend
+				// already rejects these, this is defense in depth.
+				if ( '' === trim( $cv ) ) {
+					continue;
+				}
+				$conditions[] = array( 'type' => $ct, 'op' => $co, 'value' => $cv );
+			}
+		}
+
+		if ( empty( $label ) ) {
+			$label = __( 'Untitled rule', 'sendforce-mail-relay' );
+		}
+		if ( empty( $conditions ) ) {
+			wp_send_json_error( __( 'Add at least one condition.', 'sendforce-mail-relay' ) );
+		}
+		if ( empty( $action_value ) ) {
+			wp_send_json_error( __( 'Pick a target connection.', 'sendforce-mail-relay' ) );
+		}
+
+		$data = array(
+			'label'        => $label,
+			'enabled'      => $enabled,
+			'conditions'   => wp_json_encode( $conditions ),
+			'action_type'  => $action_type,
+			'action_value' => $action_value,
+			'updated_at'   => current_time( 'mysql' ),
+		);
+
+		if ( $id > 0 ) {
+			$wpdb->update( $wpdb->prefix . 'sendforce_routes', $data, array( 'id' => $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		} else {
+			// Compute next priority (append).
+			$next_priority = (int) $wpdb->get_var( "SELECT COALESCE(MAX(priority), 0) + 1 FROM {$wpdb->prefix}sendforce_routes" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+			$data['priority']   = $next_priority;
+			$data['created_at'] = current_time( 'mysql' );
+			$wpdb->insert( $wpdb->prefix . 'sendforce_routes', $data ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+
+		wp_send_json_success( array( 'reload' => true ) );
+	}
+
+	/**
+	 * AJAX: delete a routing rule.
+	 */
+	public function ajax_delete_route() {
+		$this->routing_ajax_guard();
+		global $wpdb;
+		$id = isset( $_POST['id'] ) ? absint( $_POST['id'] ) : 0;
+		if ( $id ) {
+			$wpdb->delete( $wpdb->prefix . 'sendforce_routes', array( 'id' => $id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		wp_send_json_success();
+	}
+
+	/**
+	 * AJAX: persist a new ordering of routes.
+	 */
+	public function ajax_reorder_routes() {
+		$this->routing_ajax_guard();
+		global $wpdb;
+		$order = isset( $_POST['order'] ) ? wp_unslash( $_POST['order'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+		if ( ! is_array( $order ) ) {
+			wp_send_json_error();
+		}
+		$priority = 1;
+		foreach ( $order as $id ) {
+			$id = absint( $id );
+			if ( $id ) {
+				$wpdb->update( $wpdb->prefix . 'sendforce_routes', array( 'priority' => $priority ), array( 'id' => $id ), array( '%d' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$priority++;
+			}
+		}
+		wp_send_json_success();
+	}
+
+	/**
+	 * AJAX: flip the master Enable Smart Routing switch.
+	 */
+	public function ajax_toggle_routing() {
+		$this->routing_ajax_guard();
+		$enabled = ! empty( $_POST['enabled'] ) ? 1 : 0;
+		update_option( 'sendforce_routing_enabled', $enabled );
+		wp_send_json_success( array( 'enabled' => (bool) $enabled ) );
+	}
+
+	/**
+	 * AJAX: dry-run the routing engine against a sample email.
+	 */
+	public function ajax_test_route() {
+		$this->routing_ajax_guard();
+		$to      = isset( $_POST['to'] )      ? sanitize_email( wp_unslash( $_POST['to'] ) )      : '';
+		$subject = isset( $_POST['subject'] ) ? sanitize_text_field( wp_unslash( $_POST['subject'] ) ) : '';
+		$source  = isset( $_POST['source'] )  ? sanitize_key( wp_unslash( $_POST['source'] ) )    : '';
+		$from    = isset( $_POST['from'] )    ? sanitize_email( wp_unslash( $_POST['from'] ) )    : '';
+
+		// Build a fake $atts that the router can evaluate. We bypass auto-detect
+		// by short-circuiting through a filter for this single test call.
+		$atts = array(
+			'to'      => $to,
+			'subject' => $subject,
+		);
+
+		// Allow the test caller to override the detected source plugin.
+		if ( $source ) {
+			$override = function () use ( $source ) { return $source; };
+			add_filter( 'sendforce_test_route_source_override', $override );
+		}
+
+		// Apply a temporary filter that swaps detect_source_plugin's result.
+		// The simplest approach: use a global flag the router can read. Here we just
+		// pass source via a custom filter and modify build_context — but for simplicity,
+		// we replicate the matching logic here.
+		$context = array(
+			'to'            => $to,
+			'to_domain'     => ( false !== strpos( $to, '@' ) ) ? strtolower( substr( strrchr( $to, '@' ), 1 ) ) : '',
+			'from_email'    => strtolower( $from ),
+			'from_domain'   => ( false !== strpos( $from, '@' ) ) ? strtolower( substr( strrchr( $from, '@' ), 1 ) ) : '',
+			'subject'       => $subject,
+			'source_plugin' => $source ?: 'wordpress-core',
+			'hour'          => (int) current_time( 'G' ),
+			'weekday'       => (int) current_time( 'N' ),
+		);
+
+		$matched = null;
+		foreach ( SendForce_Router::get_active_rules() as $rule ) {
+			// Re-implement match logic locally with our overridden context.
+			$conds = json_decode( $rule['conditions'], true );
+			if ( ! is_array( $conds ) || empty( $conds ) ) {
+				continue;
+			}
+			$ok = true;
+			foreach ( $conds as $c ) {
+				$type = $c['type'] ?? '';
+				$op   = $c['op']   ?? 'equals';
+				$val  = strtolower( (string) ( $c['value'] ?? '' ) );
+
+				if ( 'to_domain' === $type ) {
+					$h = $context['to_domain'];
+					if ( 'equals' === $op ) { $ok = ( $h === $val ); }
+					elseif ( 'contains' === $op ) { $ok = ( '' !== $val && false !== strpos( $h, $val ) ); }
+					elseif ( 'ends_with' === $op ) { $ok = ( '' !== $val && substr( $h, -strlen( $val ) ) === $val ); }
+					else { $ok = false; }
+				} elseif ( 'from_email' === $type ) {
+					$h = $context['from_email'];
+					if ( 'equals' === $op ) { $ok = ( $h === $val ); }
+					elseif ( 'contains' === $op ) { $ok = ( '' !== $val && false !== strpos( $h, $val ) ); }
+					elseif ( 'ends_with' === $op ) { $ok = ( '' !== $val && substr( $h, -strlen( $val ) ) === $val ); }
+					else { $ok = false; }
+				} elseif ( 'from_domain' === $type ) {
+					$h = $context['from_domain'];
+					if ( 'equals' === $op ) { $ok = ( $h === $val ); }
+					elseif ( 'contains' === $op ) { $ok = ( '' !== $val && false !== strpos( $h, $val ) ); }
+					elseif ( 'ends_with' === $op ) { $ok = ( '' !== $val && substr( $h, -strlen( $val ) ) === $val ); }
+					else { $ok = false; }
+				} elseif ( 'source_plugin' === $type ) {
+					$ok = ( strtolower( $context['source_plugin'] ) === $val );
+				} elseif ( 'subject_contains' === $type ) {
+					$ok = ( '' !== $val && false !== stripos( $context['subject'], $val ) );
+				} elseif ( 'to_pattern' === $type ) {
+					$regex = '#^' . str_replace( array( '\\*', '\\?' ), array( '.*', '.' ), preg_quote( $val, '#' ) ) . '$#i';
+					$ok = (bool) preg_match( $regex, $context['to'] );
+				} else {
+					// time_between, weekday — out of scope for the test tool.
+					$ok = true;
+				}
+				if ( ! $ok ) { break; }
+			}
+			if ( $ok ) {
+				$matched = $rule;
+				break;
+			}
+		}
+
+		if ( $matched ) {
+			$conns = (array) get_option( 'sendforce_connections', array() );
+			$conn_label = '(missing)';
+			foreach ( $conns as $c ) {
+				if ( ( $c['id'] ?? '' ) === $matched['action_value'] ) {
+					$conn_label = $c['label'] ?? $c['provider'] ?? '(unnamed)';
+					break;
+				}
+			}
+			wp_send_json_success( array(
+				'matched'    => true,
+				'rule_label' => $matched['label'],
+				'connection' => $conn_label,
+			) );
+		}
+
+		wp_send_json_success( array( 'matched' => false ) );
 	}
 }

@@ -33,6 +33,14 @@ class SendForce_Mailer {
 	private $fallback_settings = null;
 
 	/**
+	 * Snapshot of the primary $settings, taken when Smart Routing temporarily
+	 * swaps in a routed connection. Restored after the send completes.
+	 *
+	 * @var array|null
+	 */
+	private $primary_settings_backup = null;
+
+	/**
 	 * Set to true by attempt_fallback() the moment a fallback send succeeds,
 	 * so send_via_api() can return TRUE to wp_mail() in the same request.
 	 * Reset at the start of every send.
@@ -58,6 +66,15 @@ class SendForce_Mailer {
 	 * @var string
 	 */
 	public static $last_fallback_label = '';
+
+	/**
+	 * Label of the routing rule that matched the most recent wp_mail call,
+	 * or '' when no rule matched (and the primary connection was used).
+	 * Read by the logger to surface the route on the email-log row.
+	 *
+	 * @var string
+	 */
+	public static $last_matched_rule_label = '';
 
 	/**
 	 * Connection-config keys merged from a sendforce_connections row into the
@@ -101,20 +118,15 @@ class SendForce_Mailer {
 			return; // Don't configure SMTP or API hooks.
 		}
 
-		$connection_type = $this->settings['connection_type'] ?? 'smtp';
-		$provider        = $this->settings['provider'] ?? 'other';
+		// Routing — runs at priority 5 (BEFORE send_via_api at 10) so that a
+		// matched rule can swap $this->settings before any send hook fires.
+		add_filter( 'pre_wp_mail', array( $this, 'apply_routing' ), 5, 2 );
 
-		if ( 'phpmail' === $provider ) {
-			// PHP Mail — WordPress default mail(), nothing to configure.
-		} elseif ( 'api' === $connection_type && 'other' !== $provider ) {
-			// API mode — intercept wp_mail via pre_wp_mail filter.
-			add_filter( 'pre_wp_mail', array( $this, 'send_via_api' ), 10, 2 );
-		} else {
-			// SMTP mode — configure PHPMailer.
-			if ( ! empty( $this->settings['host'] ) ) {
-				add_action( 'phpmailer_init', array( $this, 'configure_phpmailer' ), 10, 1 );
-			}
-		}
+		// Both send paths are registered ALWAYS so that routing can switch
+		// between API and SMTP connections freely. Each one short-circuits
+		// when the (possibly routed) settings don't match its mode.
+		add_filter( 'pre_wp_mail', array( $this, 'send_via_api' ), 10, 2 );
+		add_action( 'phpmailer_init', array( $this, 'configure_phpmailer' ), 10, 1 );
 
 		// Multi-Part Plain Text — add AltBody to HTML emails.
 		if ( ! empty( $this->settings['multipart_text'] ) ) {
@@ -225,7 +237,78 @@ class SendForce_Mailer {
 	 * @param array     $atts   wp_mail attributes (to, subject, message, headers, attachments).
 	 * @return bool|null True if sent via API, null to fall back to SMTP.
 	 */
+	/**
+	 * Apply Smart Routing rules. Runs at pre_wp_mail priority 5 — before the
+	 * API send and PHPMailer hooks at priority 10 — so a matched rule can
+	 * temporarily swap $this->settings to a different connection's config
+	 * for this single send.
+	 *
+	 * Returns null in all cases (we never short-circuit wp_mail here).
+	 *
+	 * @param null|bool $return Existing short-circuit value.
+	 * @param array     $atts   wp_mail attributes.
+	 * @return null
+	 */
+	public function apply_routing( $return, $atts ) {
+		if ( null !== $return ) {
+			return $return; // Another filter handled it; routing has no say.
+		}
+
+		// Reset rule signal at the start of every send (mirrors fallback signals).
+		self::$last_matched_rule_label = '';
+
+		$routed = SendForce_Router::resolve_connection_for( $atts );
+		if ( null === $routed ) {
+			return null; // No rule matched — keep primary connection.
+		}
+
+		// Surface which rule matched so the logger / log list can show it.
+		if ( ! empty( SendForce_Router::$last_matched_rule['label'] ) ) {
+			self::$last_matched_rule_label = (string) SendForce_Router::$last_matched_rule['label'];
+		}
+
+		// Stash the primary settings so we can restore after the send.
+		$this->primary_settings_backup = $this->settings;
+
+		// Preserve any from_email / from_name override from primary so the
+		// "WordPress Website" identity stays consistent across routed sends.
+		if ( ! empty( $this->settings['from_email'] ) ) {
+			$routed['from_email'] = $this->settings['from_email'];
+		}
+		if ( ! empty( $this->settings['from_name'] ) ) {
+			$routed['from_name'] = $this->settings['from_name'];
+		}
+
+		$this->settings = $routed;
+
+		// Restore after the send completes (success or fail), so the next
+		// wp_mail call starts fresh with the primary connection.
+		$restore = function () use ( &$restore ) {
+			if ( ! empty( $this->primary_settings_backup ) ) {
+				$this->settings                 = $this->primary_settings_backup;
+				$this->primary_settings_backup = null;
+			}
+			remove_action( 'wp_mail_succeeded', $restore );
+			remove_action( 'wp_mail_failed',    $restore );
+		};
+		add_action( 'wp_mail_succeeded', $restore, 999 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+		add_action( 'wp_mail_failed',    $restore, 999 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+
+		return null;
+	}
+
 	public function send_via_api( $return, $atts ) {
+		// Another filter (simulation, queue, custom) already handled this send.
+		if ( null !== $return ) {
+			return $return;
+		}
+
+		// Only act when the (possibly routed) connection is in API mode.
+		$connection_type = $this->settings['connection_type'] ?? 'smtp';
+		if ( 'api' !== $connection_type ) {
+			return null;
+		}
+
 		// Reset the fallback signals at the start of every send.
 		$this->fallback_just_succeeded   = false;
 		self::$last_send_used_fallback   = false;
@@ -577,6 +660,20 @@ class SendForce_Mailer {
 	 * @param PHPMailer\PHPMailer\PHPMailer $phpmailer The PHPMailer instance.
 	 */
 	public function configure_phpmailer( $phpmailer ) {
+		// Skip when the (possibly routed) connection is in API mode or PHP-mail mode.
+		$type     = $this->settings['connection_type'] ?? 'smtp';
+		$provider = $this->settings['provider'] ?? 'other';
+		if ( 'api' === $type && 'other' !== $provider ) {
+			return;
+		}
+		if ( 'phpmail' === $provider ) {
+			return;
+		}
+		// No host configured — nothing to do.
+		if ( empty( $this->settings['host'] ) ) {
+			return;
+		}
+
 		// phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 		$phpmailer->isSMTP();
 		$phpmailer->Host       = $this->settings['host']; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase

@@ -150,6 +150,27 @@
 	display: flex;
 	align-items: center;
 	gap: 2px;
+	/* Allow horizontal scrolling as a final safety net at narrow widths */
+	overflow-x: auto;
+	scrollbar-width: none; /* Firefox */
+}
+
+.sendforce-nav::-webkit-scrollbar {
+	display: none; /* Chromium / Safari */
+}
+
+/* Intermediate breakpoint: between mobile (782px) and full-width desktop,
+   hide nav labels and show icon-only buttons so all tabs fit. */
+@media screen and ( max-width: 1180px ) and ( min-width: 783px ) {
+	.sendforce-nav-label {
+		display: none;
+	}
+	.sendforce-nav-item {
+		padding: 8px 10px;
+	}
+	.sendforce-nav-item .dashicons {
+		margin: 0;
+	}
 }
 
 .sendforce-nav-item {
@@ -3843,4 +3864,749 @@
 		flex-direction: column;
 		text-align: center;
 	}
+}
+
+/* ========================================
+   Smart Routing — inline card UI (1.0.19)
+   ======================================== */
+
+/* Master "Enable Smart Routing" toggle band */
+.sendforce-route-master {
+	margin-bottom: 14px;
+	padding: 14px 18px;
+}
+
+.sendforce-route-master-inner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.sendforce-route-master-toggle {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.sendforce-route-master-text {
+	display: flex;
+	flex-direction: column;
+	line-height: 1.35;
+}
+
+.sendforce-route-master-text strong {
+	font-size: 14px;
+	color: var(--sf-text);
+}
+
+.sendforce-route-master-text .sendforce-text-muted {
+	font-size: 12px;
+}
+
+.sendforce-route-master-status {
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: 0.4px;
+	text-transform: uppercase;
+	padding: 4px 10px;
+	border-radius: 999px;
+	border: 1px solid var(--sf-border);
+}
+
+.sendforce-route-master-status.is-on {
+	color: var(--sf-success);
+	background: var(--sf-success-light);
+	border-color: #BBF7D0;
+}
+
+.sendforce-route-master-status.is-off {
+	color: var(--sf-text-secondary);
+	background: var(--sf-border-light);
+}
+
+/* Routes list: stacked cards, comfortable spacing. */
+.sendforce-routes-list {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	margin-bottom: 20px;
+}
+
+/* Empty state */
+.sendforce-route-empty {
+	text-align: center;
+	padding: 32px 24px;
+}
+
+/* Headline icon only — scoped so button icons inside the empty state aren't affected. */
+.sendforce-route-empty-inner > .dashicons {
+	font-size: 36px;
+	width: 36px;
+	height: 36px;
+	color: var(--sf-primary);
+	margin-bottom: 8px;
+}
+
+.sendforce-route-empty-inner h2 {
+	font-size: 18px;
+	margin: 0 0 8px;
+}
+
+.sendforce-route-empty-inner p {
+	max-width: 540px;
+	margin: 0 auto 16px;
+	line-height: 1.55;
+}
+
+.sendforce-route-empty-actions {
+	display: flex;
+	justify-content: center;
+	margin-bottom: 20px;
+}
+
+.sendforce-route-presets {
+	border-top: 1px dashed var(--sf-border);
+	padding-top: 18px;
+	margin-top: 6px;
+}
+
+.sendforce-route-presets-label {
+	font-size: 13px;
+	color: var(--sf-text-secondary);
+	margin: 0 0 10px;
+	font-weight: 500;
+}
+
+.sendforce-route-presets-grid {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+}
+
+/* Individual rule card */
+.sendforce-route-card {
+	background: var(--sf-card);
+	border: 1px solid var(--sf-border);
+	border-radius: var(--sf-radius);
+	box-shadow: var(--sf-shadow);
+	/* overflow: visible so dropdown panels (custom-select, etc.) can escape
+	   the card boundary. Header/footer round their own corners below. */
+	overflow: visible;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sendforce-route-card.is-disabled {
+	opacity: 0.7;
+}
+
+.sendforce-route-card.is-dirty {
+	border-color: #F59E0B;
+	box-shadow: 0 0 0 3px rgba( 245, 158, 11, 0.12 );
+}
+
+.sendforce-route-card.is-new {
+	border-color: var(--sf-primary);
+	box-shadow: 0 0 0 3px rgba( 29, 209, 161, 0.12 );
+}
+
+/* Card header bar */
+.sendforce-route-card-header {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 16px;
+	border-bottom: 1px solid var(--sf-border-light);
+	background: #FAFBFC;
+	border-radius: var(--sf-radius) var(--sf-radius) 0 0;
+}
+
+.sendforce-route-card-index {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--sf-text-secondary);
+	background: var(--sf-card);
+	border: 1px solid var(--sf-border);
+	border-radius: 999px;
+	padding: 2px 10px;
+	min-width: 40px;
+	text-align: center;
+}
+
+.sendforce-route-card-title {
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--sf-text);
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sendforce-route-card-target {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--sf-primary);
+	background: var(--sf-primary-light);
+	border-radius: 999px;
+	padding: 3px 10px;
+}
+
+.sendforce-route-card-target .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+}
+
+.sendforce-route-card-flex {
+	flex: 1;
+}
+
+.sendforce-route-card-saved-flag {
+	font-size: 11px;
+	color: var(--sf-success);
+	font-weight: 600;
+	margin-right: 4px;
+}
+
+.sendforce-route-card.is-dirty .sendforce-route-card-saved-flag::before {
+	content: '● Unsaved';
+	color: #B45309;
+}
+
+.sendforce-route-card-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	color: var(--sf-text-secondary);
+	cursor: pointer;
+	transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sendforce-route-card-btn:hover,
+.sendforce-route-card-btn:focus {
+	background: var(--sf-card);
+	border-color: var(--sf-border);
+	color: var(--sf-text);
+	outline: none;
+}
+
+.sendforce-route-card-btn .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+}
+
+.sendforce-route-card-btn.sendforce-route-delete:hover {
+	color: var(--sf-danger);
+	background: var(--sf-danger-light);
+	border-color: #FECACA;
+}
+
+/* Card body */
+.sendforce-route-card-body {
+	padding: 18px 20px;
+}
+
+.sendforce-route-row {
+	display: flex;
+	gap: 16px;
+	margin-top: 16px;
+	flex-wrap: wrap;
+}
+
+.sendforce-route-row-action {
+	flex: 1;
+	min-width: 240px;
+}
+
+.sendforce-route-row-toggle {
+	flex: 0 0 auto;
+	min-width: 140px;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+}
+
+/* Condition rows — cell wrappers own the flex sizing so layout works whether
+   the inner element is a native <select>, a custom-select .sf-dd wrapper, or
+   a text <input>. */
+.sendforce-route-conditions .sendforce-route-cond {
+	display: flex;
+	gap: 8px;
+	align-items: stretch;
+	margin-bottom: 8px;
+}
+
+.sendforce-route-conditions .sendforce-route-cond > .sendforce-route-cond-cell {
+	min-width: 0;
+}
+
+.sendforce-route-conditions .sendforce-route-cond-cell--type  { flex: 1.4; }
+.sendforce-route-conditions .sendforce-route-cond-cell--op    { flex: 0.9; }
+.sendforce-route-conditions .sendforce-route-cond-cell--value { flex: 1.4; }
+
+/* Invalid field highlight */
+.sendforce-route-card .sendforce-route-invalid,
+.sendforce-route-card .sendforce-route-invalid:focus {
+	border-color: var(--sf-danger) !important;
+	box-shadow: 0 0 0 3px rgba( 239, 68, 68, 0.18 ) !important;
+}
+
+/* Per-card validation error message in the footer */
+.sendforce-route-error {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--sf-danger);
+	background: var(--sf-danger-light);
+	border: 1px solid #FECACA;
+	padding: 4px 10px;
+	border-radius: 6px;
+	margin-right: auto;
+}
+
+.sendforce-route-conditions .sendforce-action-btn-delete {
+	flex: 0 0 auto;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	margin: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.sendforce-route-conditions .sendforce-action-btn-delete .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+}
+
+/* "Add Condition" — dashed lightweight affordance */
+.sendforce-route-add-cond {
+	width: 100%;
+	justify-content: center;
+	border-style: dashed;
+	color: var(--sf-text-secondary);
+}
+
+.sendforce-route-add-cond:hover,
+.sendforce-route-add-cond:focus {
+	color: var(--sf-primary-hover);
+	border-color: var(--sf-primary);
+	background: var(--sf-primary-light);
+}
+
+/* Force teal focus rings inside cards (WP admin can override on selects). */
+.sendforce-route-card .sendforce-input:focus,
+.sendforce-route-card .sendforce-select:focus {
+	border-color: var(--sf-primary);
+	box-shadow: 0 0 0 3px rgba( 29, 209, 161, 0.18 );
+	outline: none;
+}
+
+/* Card footer — Save / Revert */
+.sendforce-route-card-footer {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 16px;
+	border-top: 1px solid var(--sf-border-light);
+	background: #FAFBFC;
+	border-radius: 0 0 var(--sf-radius) var(--sf-radius);
+}
+
+.sendforce-route-dirty-hint {
+	font-size: 12px;
+	font-weight: 600;
+	color: #B45309;
+	background: var(--sf-warning-light);
+	padding: 3px 10px;
+	border-radius: 999px;
+	display: none;
+}
+
+.sendforce-route-card.is-dirty .sendforce-route-dirty-hint {
+	display: inline-block;
+}
+
+.sendforce-route-card-footer > .sendforce-route-dirty-hint + * {
+	margin-left: auto;
+}
+
+.sendforce-route-card-footer > :not( .sendforce-route-dirty-hint ):first-child {
+	margin-left: auto;
+}
+
+/* ========================================
+   Confirm / Alert dialog (replaces native browser confirm/alert)
+   ======================================== */
+
+.sendforce-dialog-backdrop {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	background: rgba( 15, 23, 42, 0.55 );
+	backdrop-filter: blur( 4px );
+	-webkit-backdrop-filter: blur( 4px );
+	z-index: 200000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+	opacity: 0;
+	transition: opacity 0.15s ease;
+}
+
+.sendforce-dialog-backdrop.is-open {
+	opacity: 1;
+}
+
+.sendforce-dialog {
+	background: var(--sf-card);
+	border-radius: var(--sf-radius);
+	box-shadow: var(--sf-shadow-lg);
+	max-width: 440px;
+	width: 100%;
+	padding: 28px 28px 20px;
+	transform: translateY( 8px ) scale( 0.97 );
+	transition: transform 0.18s ease;
+	text-align: center;
+}
+
+.sendforce-dialog-backdrop.is-open .sendforce-dialog {
+	transform: translateY( 0 ) scale( 1 );
+}
+
+.sendforce-dialog-icon {
+	width: 56px;
+	height: 56px;
+	border-radius: 50%;
+	margin: 0 auto 14px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.sendforce-dialog-icon .dashicons {
+	font-size: 28px;
+	width: 28px;
+	height: 28px;
+}
+
+.sendforce-dialog-icon--danger {
+	background: var(--sf-danger-light);
+	color: var(--sf-danger);
+}
+
+.sendforce-dialog-icon--primary {
+	background: var(--sf-primary-light);
+	color: var(--sf-primary);
+}
+
+.sendforce-dialog-body h3 {
+	font-size: 18px;
+	font-weight: 700;
+	margin: 0 0 8px;
+	color: var(--sf-text);
+}
+
+.sendforce-dialog-body p {
+	font-size: 14px;
+	line-height: 1.55;
+	color: var(--sf-text-secondary);
+	margin: 0 0 20px;
+}
+
+.sendforce-dialog-footer {
+	display: flex;
+	justify-content: center;
+	gap: 10px;
+}
+
+.sendforce-dialog-footer .sendforce-btn {
+	min-width: 110px;
+	height: 40px;
+	padding: 0 18px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1;
+	border-radius: 8px;
+	justify-content: center;
+}
+
+.sendforce-dialog-footer .sendforce-btn-danger {
+	background: var(--sf-danger);
+	border-color: var(--sf-danger);
+	color: #fff;
+}
+
+.sendforce-dialog-footer .sendforce-btn-danger:hover,
+.sendforce-dialog-footer .sendforce-btn-danger:focus {
+	background: #DC2626;
+	border-color: #DC2626;
+	color: #fff;
+}
+
+/* ========================================
+   "What's Next" / Upcoming features tab
+   ======================================== */
+
+/* Hero band */
+.sendforce-upcoming-hero {
+	display: flex;
+	align-items: center;
+	gap: 20px;
+	padding: 24px;
+	margin-bottom: 24px;
+	background: linear-gradient( 135deg, var(--sf-primary-light) 0%, #fff 70% );
+	border: 1px solid #BBF0DD;
+}
+
+.sendforce-upcoming-hero-icon {
+	flex: 0 0 auto;
+	width: 56px;
+	height: 56px;
+	border-radius: 50%;
+	background: var(--sf-primary);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-shadow: 0 6px 14px -4px rgba( 29, 209, 161, 0.5 );
+}
+
+.sendforce-upcoming-hero-icon .dashicons {
+	font-size: 28px;
+	width: 28px;
+	height: 28px;
+	color: #fff;
+}
+
+.sendforce-upcoming-hero-body h2 {
+	font-size: 18px;
+	font-weight: 700;
+	margin: 0 0 4px;
+	color: var(--sf-text);
+}
+
+.sendforce-upcoming-hero-body p {
+	margin: 0;
+	color: var(--sf-text-secondary);
+	line-height: 1.55;
+}
+
+/* Sections */
+.sendforce-upcoming-section {
+	margin-bottom: 28px;
+}
+
+.sendforce-upcoming-section-header {
+	margin-bottom: 14px;
+}
+
+.sendforce-upcoming-section-header h2 {
+	font-size: 16px;
+	font-weight: 700;
+	margin: 0 0 4px;
+	color: var(--sf-text);
+}
+
+.sendforce-upcoming-section-header p {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+/* Grid */
+.sendforce-upcoming-grid {
+	display: grid;
+	grid-template-columns: repeat( auto-fill, minmax( 280px, 1fr ) );
+	gap: 14px;
+}
+
+/* Cards */
+.sendforce-upcoming-card {
+	background: var(--sf-card);
+	border: 1px solid var(--sf-border);
+	border-radius: var(--sf-radius);
+	padding: 18px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+	position: relative;
+	overflow: hidden;
+}
+
+.sendforce-upcoming-card:hover {
+	border-color: var(--sf-primary);
+	box-shadow: var(--sf-shadow-md);
+	transform: translateY( -2px );
+}
+
+/* Subtle status accent stripe */
+.sendforce-upcoming-card::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 3px;
+	background: var(--sf-border);
+}
+
+.sendforce-upcoming-card--next::before     { background: var(--sf-primary); }
+.sendforce-upcoming-card--planned::before  { background: var(--sf-info); }
+.sendforce-upcoming-card--research::before { background: var(--sf-warning); }
+
+.sendforce-upcoming-card-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.sendforce-upcoming-card-icon {
+	width: 40px;
+	height: 40px;
+	border-radius: 10px;
+	background: var(--sf-primary-light);
+	color: var(--sf-primary);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.sendforce-upcoming-card--planned  .sendforce-upcoming-card-icon { background: var(--sf-info-light);    color: var(--sf-info); }
+.sendforce-upcoming-card--research .sendforce-upcoming-card-icon { background: var(--sf-warning-light); color: var(--sf-warning); }
+
+.sendforce-upcoming-card-icon .dashicons {
+	font-size: 20px;
+	width: 20px;
+	height: 20px;
+}
+
+.sendforce-upcoming-card-status {
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.4px;
+	text-transform: uppercase;
+	padding: 4px 10px;
+	border-radius: 999px;
+}
+
+.sendforce-upcoming-card-status--next {
+	background: var(--sf-primary-light);
+	color: var(--sf-primary-hover);
+}
+
+.sendforce-upcoming-card-status--planned {
+	background: var(--sf-info-light);
+	color: var(--sf-info);
+}
+
+.sendforce-upcoming-card-status--research {
+	background: var(--sf-warning-light);
+	color: #B45309;
+}
+
+.sendforce-upcoming-card-title {
+	font-size: 15px;
+	font-weight: 700;
+	margin: 0;
+	color: var(--sf-text);
+}
+
+.sendforce-upcoming-card-blurb {
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--sf-text-secondary);
+	margin: 0;
+	flex: 1;
+}
+
+.sendforce-upcoming-card-foot {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-top: 10px;
+	border-top: 1px dashed var(--sf-border-light);
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--sf-text-secondary);
+}
+
+.sendforce-upcoming-card-foot .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	color: var(--sf-text-muted);
+}
+
+/* CTA footer */
+.sendforce-upcoming-cta {
+	margin-top: 28px;
+	padding: 24px;
+	background: linear-gradient( 135deg, #FAFBFC 0%, #fff 100% );
+	border: 1px solid var(--sf-border);
+}
+
+.sendforce-upcoming-cta-inner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24px;
+	flex-wrap: wrap;
+}
+
+.sendforce-upcoming-cta-inner h2 {
+	font-size: 16px;
+	font-weight: 700;
+	margin: 0 0 4px;
+	color: var(--sf-text);
+}
+
+.sendforce-upcoming-cta-inner p {
+	margin: 0;
+	color: var(--sf-text-secondary);
+	font-size: 13px;
+}
+
+.sendforce-upcoming-cta-actions {
+	display: flex;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+/* "via rule:" badge in the email log */
+.sendforce-route-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-top: 4px;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--sf-primary);
+	background: var(--sf-primary-light);
+	border-radius: 999px;
+	padding: 2px 8px;
+}
+
+.sendforce-route-tag .dashicons {
+	font-size: 12px;
+	width: 12px;
+	height: 12px;
 }

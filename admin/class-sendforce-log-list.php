@@ -133,7 +133,23 @@ class SendForce_Log_List extends WP_List_Table {
 		if ( strlen( $subject ) > 60 ) {
 			$subject = substr( $subject, 0, 60 ) . '...';
 		}
-		return esc_html( $subject );
+		$out = esc_html( $subject );
+
+		// Append a small badge when this send was redirected by a routing rule.
+		if ( ! empty( $item->debug_data ) ) {
+			$debug = json_decode( $item->debug_data, true );
+			if ( is_array( $debug ) && ! empty( $debug['matched_rule'] ) ) {
+				$out .= '<br><span class="sendforce-route-tag" title="' . esc_attr__( 'This email was routed by a Smart Routing rule', 'sendforce-mail-relay' ) . '">'
+					. '<span class="dashicons dashicons-randomize" aria-hidden="true"></span> '
+					. esc_html( sprintf(
+						/* translators: %s: routing rule label */
+						__( 'via rule: %s', 'sendforce-mail-relay' ),
+						$debug['matched_rule']
+					) )
+					. '</span>';
+			}
+		}
+		return $out;
 	}
 
 	/**

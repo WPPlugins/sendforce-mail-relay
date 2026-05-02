@@ -3,7 +3,7 @@
  * Plugin Name: SendForce Mail Relay
  * Plugin URI:  https://wordpress.org/plugins/sendforce-mail-relay/
  * Description: Free WordPress SMTP & email-API plugin. Send via Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail, Gmail & 15 more — with email log, queue, retry & failure alerts.
- * Version:     1.0.18
+ * Version:     1.0.19
  * Author:      Shipon Karmakar
  * Author URI:  https://profiles.wordpress.org/shiponkarmakar/
  * License:     GPL v2 or later
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Plugin constants.
  */
-define( 'SENDFORCE_VERSION', '1.0.18' );
+define( 'SENDFORCE_VERSION', '1.0.19' );
 define( 'SENDFORCE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SENDFORCE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'SENDFORCE_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -112,8 +112,11 @@ function sendforce_maybe_upgrade_db() {
 	if ( ! is_admin() && ! ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 		return;
 	}
-	$installed = get_option( 'sendforce_db_version' );
-	if ( $installed && version_compare( $installed, SENDFORCE_VERSION, '>=' ) ) {
+	global $wpdb;
+	$installed     = get_option( 'sendforce_db_version' );
+	$routes_table  = $wpdb->prefix . 'sendforce_routes';
+	$routes_exists = (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $routes_table ) );
+	if ( $routes_exists && $installed && version_compare( $installed, SENDFORCE_VERSION, '>=' ) ) {
 		return;
 	}
 	if ( ! class_exists( 'SendForce_Activator' ) ) {

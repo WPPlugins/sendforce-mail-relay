@@ -127,6 +127,10 @@ class SendForce_Logger {
 		if ( ! empty( $mail_data['_sendforce_fallback_used'] ) ) {
 			$debug['fallback_used'] = true;
 		}
+		// Surface the matched routing rule (when Smart Routing redirected the send).
+		if ( class_exists( 'SendForce_Mailer' ) && '' !== SendForce_Mailer::$last_matched_rule_label ) {
+			$debug['matched_rule'] = SendForce_Mailer::$last_matched_rule_label;
+		}
 		if ( ! empty( $debug ) ) {
 			$debug_data = wp_json_encode( $debug );
 		}
