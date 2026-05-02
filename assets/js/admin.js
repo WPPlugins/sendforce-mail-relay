@@ -160,6 +160,9 @@
 			$( '[class*="sf-conn-api-"]' ).hide();
 			$( '.sf-conn-api-' + provider ).show();
 
+			// OAuth Connect block — only for Gmail and Microsoft 365.
+			$( '.sf-conn-oauth' ).toggle( 'gmail' === provider || 'outlook' === provider );
+
 			sfConnUpdateView();
 		});
 
@@ -526,6 +529,7 @@
 			$( '.sendforce-smtp-config-form' ).show();  // Always show SMTP config on reset.
 			$( '.sendforce-api-config-form' ).hide();
 			$( '[class*="sf-conn-api-"]' ).hide();
+			$( '.sf-conn-oauth' ).hide();
 
 			$( '#sendforce-conn-notice' ).hide().removeClass( 'success error' );
 		}
@@ -605,6 +609,18 @@
 			// Show/hide provider-specific API fields.
 			$( '[class*="sf-conn-api-"]' ).hide();
 			$( '.sf-conn-api-' + conn.provider ).show();
+
+			// OAuth providers (gmail, outlook): show the Connect button, refresh
+			// the connected state, and stash the connection id for the click handler.
+			var isOauth = ( 'gmail' === conn.provider || 'outlook' === conn.provider );
+			$( '.sf-conn-oauth' ).toggle( isOauth );
+			if ( isOauth ) {
+				$( '#sf-conn-oauth-connect' )
+					.data( 'conn-id',  conn.id || '' )
+					.data( 'provider', conn.provider );
+				$( '#sf-conn-oauth-disconnect' ).data( 'conn-id', conn.id || '' );
+				sfRenderOauthStatus( conn );
+			}
 
 			sfConnUpdateView();
 
@@ -1187,6 +1203,105 @@
 				$status.text( 'Request failed.' );
 			});
 		});
+
+		// ----- Connect / Disconnect (Gmail + Microsoft 365 OAuth) -----
+		function sfRenderOauthStatus( conn ) {
+			var $status      = $( '#sf-conn-oauth-status .sendforce-oauth-status-text' );
+			var $connectBtn  = $( '#sf-conn-oauth-connect' );
+			var $disconnect  = $( '#sf-conn-oauth-disconnect' );
+			var hasToken     = !! conn.has_password;
+			if ( hasToken ) {
+				$status.addClass( 'is-connected' )
+					.text( conn.oauth_email
+						? 'Connected as ' + conn.oauth_email
+						: 'Connected.' );
+				$connectBtn.text( 'Reconnect' );
+				$disconnect.show();
+			} else {
+				$status.removeClass( 'is-connected' )
+					.text( 'Not connected. Save the connection, then click Connect.' );
+				$connectBtn.text( 'Connect with provider' );
+				$disconnect.hide();
+			}
+		}
+
+		$( document ).on( 'click', '#sf-conn-oauth-connect', function( e ) {
+			e.preventDefault();
+			var $btn    = $( this );
+			var connId  = $btn.data( 'conn-id' );
+			var provider = $btn.data( 'provider' );
+			if ( ! connId ) {
+				alert( 'Save the connection first (with your Client ID + Client Secret), then click Connect.' );
+				return;
+			}
+			$btn.prop( 'disabled', true ).text( 'Opening provider…' );
+			$.post( sendForce.ajax_url, {
+				action:   'sendforce_start_oauth',
+				nonce:    sendForce.nonce,
+				conn_id:  connId,
+				provider: provider
+			}, function( response ) {
+				if ( response.success && response.data && response.data.authorize_url ) {
+					window.location.href = response.data.authorize_url;
+				} else {
+					$btn.prop( 'disabled', false ).text( 'Connect with provider' );
+					alert( ( response && response.data ) ? response.data : 'Failed to start OAuth flow.' );
+				}
+			}).fail( function() {
+				$btn.prop( 'disabled', false ).text( 'Connect with provider' );
+				alert( 'Network error. Try again.' );
+			});
+		});
+
+		$( document ).on( 'click', '#sf-conn-oauth-disconnect', function( e ) {
+			e.preventDefault();
+			if ( ! confirm( 'Disconnect this account? You will need to reconnect to send via this connection.' ) ) {
+				return;
+			}
+			var $btn    = $( this );
+			var connId  = $btn.data( 'conn-id' );
+			$btn.prop( 'disabled', true );
+			$.post( sendForce.ajax_url, {
+				action:  'sendforce_disconnect_oauth',
+				nonce:   sendForce.nonce,
+				conn_id: connId
+			}, function( response ) {
+				$btn.prop( 'disabled', false );
+				if ( response.success ) {
+					// Re-render the OAuth status to reflect disconnection.
+					sfRenderOauthStatus( { has_password: false } );
+				} else {
+					alert( ( response && response.data ) ? response.data : 'Failed to disconnect.' );
+				}
+			}).fail( function() {
+				$btn.prop( 'disabled', false );
+				alert( 'Network error.' );
+			});
+		});
+
+		// Show success/error notice when returning from the OAuth provider.
+		(function showOauthReturnNotice() {
+			var params = new URLSearchParams( window.location.search );
+			var status = params.get( 'sf_oauth_status' );
+			var msg    = params.get( 'sf_oauth_message' );
+			if ( ! status || ! msg ) {
+				return;
+			}
+			var $notice = $(
+				'<div class="notice notice-' + ( 'success' === status ? 'success' : 'error' ) + ' is-dismissible">' +
+				'<p>' + $( '<div>' ).text( msg ).html() + '</p>' +
+				'</div>'
+			);
+			$( '.wrap' ).first().prepend( $notice );
+			// Strip the params from the URL so the notice doesn't reappear on refresh.
+			if ( window.history && window.history.replaceState ) {
+				params.delete( 'sf_oauth_status' );
+				params.delete( 'sf_oauth_message' );
+				params.delete( 'sf_oauth' );
+				var newUrl = window.location.pathname + ( params.toString() ? '?' + params.toString() : '' );
+				window.history.replaceState( {}, '', newUrl );
+			}
+		})();
 
 	});
 })( jQuery );

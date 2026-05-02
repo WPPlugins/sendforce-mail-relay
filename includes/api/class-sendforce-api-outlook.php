@@ -37,17 +37,30 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 	 * @return bool
 	 */
 	public function send( $to, $subject, $message, $headers = '', $attachments = array() ) {
-		$tenant_id   = $this->settings['outlook_tenant_id'] ?? '';
-		$client_id   = $this->settings['outlook_client_id'] ?? '';
+		$tenant_id     = $this->settings['outlook_tenant_id'] ?? '';
+		$client_id     = $this->settings['outlook_client_id'] ?? '';
 		$client_secret = SendForce_Mailer::decrypt_password( $this->settings['api_key'] ?? '' );
-		$from_email  = $this->get_from_email();
+		$refresh_token = SendForce_Mailer::decrypt_password( $this->settings['password'] ?? '' );
+		$from_email    = $this->get_from_email();
 
-		if ( empty( $tenant_id ) || empty( $client_id ) || empty( $client_secret ) ) {
+		if ( empty( $client_id ) || empty( $client_secret ) ) {
 			return false;
 		}
 
-		// Get OAuth 2.0 access token.
-		$access_token = $this->get_access_token( $tenant_id, $client_id, $client_secret );
+		// Two flows supported, picked automatically:
+		//
+		//  - When a refresh_token is present, use the user-delegated
+		//    authorization_code flow (issued by the "Connect with Microsoft"
+		//    button in Settings). Sends from the consenting user's mailbox.
+		//  - Otherwise, fall back to the legacy client_credentials flow which
+		//    requires a tenant_id and Application-permission `Mail.Send`.
+		if ( ! empty( $refresh_token ) ) {
+			$access_token = $this->get_access_token_via_refresh_token( $tenant_id, $client_id, $client_secret, $refresh_token );
+		} elseif ( ! empty( $tenant_id ) ) {
+			$access_token = $this->get_access_token_via_client_credentials( $tenant_id, $client_id, $client_secret );
+		} else {
+			return false;
+		}
 		if ( ! $access_token ) {
 			return false;
 		}
@@ -113,8 +126,12 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 			'saveToSentItems' => true,
 		);
 
-		// Send via Microsoft Graph API.
-		$url = 'https://graph.microsoft.com/v1.0/users/' . rawurlencode( $from_email ) . '/sendMail';
+		// Send via Microsoft Graph API. The delegated flow (refresh_token)
+		// uses /me/sendMail; the app-only flow (client_credentials) needs
+		// /users/{email}/sendMail because there's no signed-in user.
+		$url = ! empty( $refresh_token )
+			? 'https://graph.microsoft.com/v1.0/me/sendMail'
+			: 'https://graph.microsoft.com/v1.0/users/' . rawurlencode( $from_email ) . '/sendMail';
 
 		$response = wp_remote_post(
 			$url,
@@ -138,14 +155,15 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 	}
 
 	/**
-	 * Get an OAuth 2.0 access token using Client Credentials flow.
+	 * App-only flow. Used when no refresh_token is stored (legacy / IT-managed
+	 * tenant setup with admin-consented Application permissions).
 	 *
 	 * @param string $tenant_id    Azure AD Tenant ID.
 	 * @param string $client_id    Application (Client) ID.
 	 * @param string $client_secret Client Secret.
 	 * @return string|false Access token or false on failure.
 	 */
-	private function get_access_token( $tenant_id, $client_id, $client_secret ) {
+	private function get_access_token_via_client_credentials( $tenant_id, $client_id, $client_secret ) {
 		$url = 'https://login.microsoftonline.com/' . rawurlencode( $tenant_id ) . '/oauth2/v2.0/token';
 
 		$response = wp_remote_post(
@@ -157,6 +175,48 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 					'client_id'     => $client_id,
 					'client_secret' => $client_secret,
 					'scope'         => 'https://graph.microsoft.com/.default',
+				),
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			return false;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $code ) {
+			return false;
+		}
+
+		$body = json_decode( wp_remote_retrieve_body( $response ), true );
+		return $body['access_token'] ?? false;
+	}
+
+	/**
+	 * Delegated flow. Used after the user clicks "Connect with Microsoft" and
+	 * grants consent — the resulting refresh_token is stored encrypted in the
+	 * connection's password field.
+	 *
+	 * @param string $tenant_id    Azure AD Tenant ID (or "common" for multi-tenant).
+	 * @param string $client_id    Application (Client) ID.
+	 * @param string $client_secret Client Secret.
+	 * @param string $refresh_token Long-lived refresh token issued via OAuth consent.
+	 * @return string|false Short-lived access token, or false on failure.
+	 */
+	private function get_access_token_via_refresh_token( $tenant_id, $client_id, $client_secret, $refresh_token ) {
+		$tenant = ! empty( $tenant_id ) ? $tenant_id : 'common';
+		$url    = 'https://login.microsoftonline.com/' . rawurlencode( $tenant ) . '/oauth2/v2.0/token';
+
+		$response = wp_remote_post(
+			$url,
+			array(
+				'timeout' => 15,
+				'body'    => array(
+					'grant_type'    => 'refresh_token',
+					'client_id'     => $client_id,
+					'client_secret' => $client_secret,
+					'refresh_token' => $refresh_token,
+					'scope'         => 'https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/User.Read offline_access',
 				),
 			)
 		);

@@ -376,12 +376,53 @@ $sendforce_connections = array_values(
 								<input type="text" id="sf-conn-gmail-client-id" class="sendforce-input" placeholder="xxxx.apps.googleusercontent.com" />
 							</div>
 
-							<!-- Gmail: Refresh Token (uses the password field, relabeled via JS) -->
-							<div class="sendforce-field sendforce-field-full sf-conn-api-gmail" style="display:none;">
-								<label class="sendforce-label"><?php esc_html_e( 'Refresh Token', 'sendforce-mail-relay' ); ?></label>
-								<p class="sendforce-help" style="margin-top:0;">
-									<?php esc_html_e( 'Enter your OAuth Refresh Token in the Password field above. Client Secret goes in the API Key field.', 'sendforce-mail-relay' ); ?>
-								</p>
+							<!-- Gmail / Microsoft 365: Connect with OAuth -->
+							<?php $sendforce_oauth_redirect = SendForce_OAuth::get_redirect_uri(); ?>
+							<div class="sendforce-field sendforce-field-full sf-conn-oauth" style="display:none;">
+								<div class="sendforce-oauth-box">
+									<div class="sendforce-oauth-status" id="sf-conn-oauth-status">
+										<span class="sendforce-oauth-status-text"><?php esc_html_e( 'Not connected.', 'sendforce-mail-relay' ); ?></span>
+									</div>
+									<div class="sendforce-oauth-actions">
+										<button type="button" id="sf-conn-oauth-connect" class="sendforce-btn sendforce-btn-primary">
+											<?php esc_html_e( 'Connect with provider', 'sendforce-mail-relay' ); ?>
+										</button>
+										<button type="button" id="sf-conn-oauth-disconnect" class="sendforce-btn sendforce-btn-outline" style="display:none;">
+											<?php esc_html_e( 'Disconnect', 'sendforce-mail-relay' ); ?>
+										</button>
+									</div>
+								</div>
+
+								<details class="sendforce-oauth-help" style="margin-top:14px;">
+									<summary style="cursor:pointer;font-weight:600;color:var(--sf-text-secondary);"><?php esc_html_e( 'Setup help — where do I get the Client ID and Client Secret?', 'sendforce-mail-relay' ); ?></summary>
+
+									<div class="sf-conn-api-gmail" style="margin-top:10px;">
+										<p style="margin:0 0 6px;"><strong><?php esc_html_e( 'Gmail / Google Workspace', 'sendforce-mail-relay' ); ?></strong></p>
+										<ol style="margin:0 0 10px 18px;padding:0;">
+											<li><?php echo wp_kses_post( __( 'Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> and create (or pick) a project.', 'sendforce-mail-relay' ) ); ?></li>
+											<li><?php echo wp_kses_post( __( 'Enable the <strong>Gmail API</strong> for that project.', 'sendforce-mail-relay' ) ); ?></li>
+											<li><?php echo wp_kses_post( __( 'Open <strong>APIs &amp; Services → Credentials → Create Credentials → OAuth client ID</strong>. Pick application type <strong>Web application</strong>.', 'sendforce-mail-relay' ) ); ?></li>
+											<li><?php esc_html_e( 'Add this URL as an Authorized redirect URI:', 'sendforce-mail-relay' ); ?>
+												<input type="text" readonly value="<?php echo esc_attr( $sendforce_oauth_redirect ); ?>" class="sendforce-input" style="margin-top:4px;font-size:12px;" onclick="this.select();" />
+											</li>
+											<li><?php esc_html_e( 'Copy the Client ID and Client Secret into the fields above. Save the connection. Then click "Connect with provider".', 'sendforce-mail-relay' ); ?></li>
+										</ol>
+									</div>
+
+									<div class="sf-conn-api-outlook" style="margin-top:10px;">
+										<p style="margin:0 0 6px;"><strong><?php esc_html_e( 'Microsoft 365 / Outlook', 'sendforce-mail-relay' ); ?></strong></p>
+										<ol style="margin:0 0 10px 18px;padding:0;">
+											<li><?php echo wp_kses_post( __( 'Open <a href="https://entra.microsoft.com/" target="_blank" rel="noopener">Microsoft Entra Admin Center</a> → <strong>App registrations → New registration</strong>.', 'sendforce-mail-relay' ) ); ?></li>
+											<li><?php echo wp_kses_post( __( 'Set <strong>Supported account types</strong> based on your needs (single-tenant for one organisation, multi-tenant for any).', 'sendforce-mail-relay' ) ); ?></li>
+											<li><?php esc_html_e( 'Add this Web Redirect URI:', 'sendforce-mail-relay' ); ?>
+												<input type="text" readonly value="<?php echo esc_attr( $sendforce_oauth_redirect ); ?>" class="sendforce-input" style="margin-top:4px;font-size:12px;" onclick="this.select();" />
+											</li>
+											<li><?php echo wp_kses_post( __( 'Under <strong>API permissions → Add a permission → Microsoft Graph → Delegated permissions</strong>: add <code>Mail.Send</code>, <code>User.Read</code>, and <code>offline_access</code>.', 'sendforce-mail-relay' ) ); ?></li>
+											<li><?php echo wp_kses_post( __( 'Under <strong>Certificates &amp; secrets → New client secret</strong>, generate a secret and copy its <strong>Value</strong>.', 'sendforce-mail-relay' ) ); ?></li>
+											<li><?php esc_html_e( 'Copy Application (Client) ID, Client Secret, and Tenant ID into the fields above. Save. Then click "Connect with provider".', 'sendforce-mail-relay' ); ?></li>
+										</ol>
+									</div>
+								</details>
 							</div>
 						</div>
 					</div>

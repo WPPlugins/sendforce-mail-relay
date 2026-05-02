@@ -402,6 +402,13 @@ class SendForce_Admin {
 			SENDFORCE_VERSION
 		);
 
+		wp_enqueue_style(
+			'sendforce-oauth',
+			SENDFORCE_PLUGIN_URL . 'assets/css/oauth.css',
+			array( 'sendforce-admin' ),
+			SENDFORCE_VERSION
+		);
+
 		wp_enqueue_script(
 			'sendforce-custom-select',
 			SENDFORCE_PLUGIN_URL . 'assets/js/custom-select.js',
@@ -450,6 +457,7 @@ class SendForce_Admin {
 				'outlook_tenant_id'    => $conn['outlook_tenant_id'] ?? '',
 				'outlook_client_id'    => $conn['outlook_client_id'] ?? '',
 				'gmail_client_id'      => $conn['gmail_client_id'] ?? '',
+				'oauth_email'          => $conn['oauth_email'] ?? '',
 			);
 		}
 
@@ -1401,15 +1409,17 @@ class SendForce_Admin {
 			$data['api_key']  = ! empty( $new_api_key ) ? SendForce_Mailer::encrypt_password( $new_api_key ) : '';
 			$connections[]    = $data;
 		} else {
-			// Update existing.
+			// Update existing — preserve OAuth-only fields (oauth_email) that
+			// the admin form doesn't post.
 			$found = false;
 			foreach ( $connections as &$conn ) {
 				if ( isset( $conn['id'] ) && $conn['id'] === $conn_id ) {
-					$data['id']       = $conn_id;
-					$data['password'] = ! empty( $new_password ) ? SendForce_Mailer::encrypt_password( $new_password ) : ( $conn['password'] ?? '' );
-					$data['api_key']  = ! empty( $new_api_key ) ? SendForce_Mailer::encrypt_password( $new_api_key ) : ( $conn['api_key'] ?? '' );
-					$conn             = $data;
-					$found            = true;
+					$data['id']          = $conn_id;
+					$data['password']    = ! empty( $new_password ) ? SendForce_Mailer::encrypt_password( $new_password ) : ( $conn['password'] ?? '' );
+					$data['api_key']     = ! empty( $new_api_key ) ? SendForce_Mailer::encrypt_password( $new_api_key ) : ( $conn['api_key'] ?? '' );
+					$data['oauth_email'] = $conn['oauth_email'] ?? '';
+					$conn                = $data;
+					$found               = true;
 					break;
 				}
 			}

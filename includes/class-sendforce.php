@@ -43,6 +43,10 @@ class SendForce {
 		$alerts = new SendForce_Alerts();
 		$alerts->init();
 
+		// Initialize OAuth handler (Gmail / Microsoft 365 connect-button flow).
+		$oauth = new SendForce_OAuth();
+		$oauth->init();
+
 		// Initialize admin.
 		if ( is_admin() ) {
 			$admin = new SendForce_Admin();
