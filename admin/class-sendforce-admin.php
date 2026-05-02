@@ -1404,10 +1404,11 @@ class SendForce_Admin {
 
 		if ( empty( $conn_id ) ) {
 			// New connection.
-			$data['id']       = 'conn_' . substr( md5( uniqid( '', true ) ), 0, 12 );
-			$data['password'] = ! empty( $new_password ) ? SendForce_Mailer::encrypt_password( $new_password ) : '';
-			$data['api_key']  = ! empty( $new_api_key ) ? SendForce_Mailer::encrypt_password( $new_api_key ) : '';
-			$connections[]    = $data;
+			$data['id']          = 'conn_' . substr( md5( uniqid( '', true ) ), 0, 12 );
+			$data['password']    = ! empty( $new_password ) ? SendForce_Mailer::encrypt_password( $new_password ) : '';
+			$data['api_key']     = ! empty( $new_api_key ) ? SendForce_Mailer::encrypt_password( $new_api_key ) : '';
+			$data['oauth_email'] = '';
+			$connections[]       = $data;
 		} else {
 			// Update existing — preserve OAuth-only fields (oauth_email) that
 			// the admin form doesn't post.
