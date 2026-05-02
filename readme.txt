@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: smtp, wp smtp, email log, mailer, email api
 Requires at least: 5.9
 Tested up to: 6.9
-Stable tag: 1.0.17
+Stable tag: 1.0.18
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -328,6 +328,12 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 == Changelog ==
 
+= 1.0.18 =
+* Fixed a misleading "Connected" status on the Gmail / Microsoft 365 OAuth panel. The panel previously showed "Connected" (green) whenever the connection's password field had any value — including when the value was a leftover SMTP password from a previous SMTP-mode setup or a refresh token without matching Client ID / Secret. The check is now strict: green "Connected" only renders when the connection is in API mode AND a Client ID is present AND a Client Secret is stored AND a refresh token is stored.
+* Added a new amber state — "Connection has a stored OAuth token but the Client ID or Client Secret is missing. Re-enter your OAuth credentials and click Reconnect." — for the partial-credentials edge case (only fires in API mode, so an SMTP password is never mistaken for an orphaned OAuth token).
+* The OAuth panel now shows a friendly "Switch the connection to API mode above to use OAuth" hint when a Gmail / Microsoft 365 connection is still in SMTP mode.
+* Polished the OAuth status indicator dot — larger (12px), stronger glow, properly aligned with the first line when the status text wraps to multiple lines, deeper text colours for better contrast.
+
 = 1.0.17 =
 * Initialize the `oauth_email` field on newly created connections so the schema is consistent from the moment a connection is saved (was previously added only after the first OAuth completes — defensive code in JS handled the missing key, but the data shape was inconsistent).
 
@@ -444,6 +450,9 @@ We recommend adding a note to your site's privacy policy if you log email conten
 * Modern admin dashboard with connection status and 7-day send chart.
 
 == Upgrade Notice ==
+
+= 1.0.18 =
+Fixes a false-positive "Connected" indicator on the OAuth panel for Gmail / Microsoft 365 connections.
 
 = 1.0.17 =
 Minor data-consistency fix on top of v1.0.16's OAuth release. Safe upgrade.

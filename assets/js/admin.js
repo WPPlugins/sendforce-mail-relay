@@ -1209,17 +1209,40 @@
 			var $status      = $( '#sf-conn-oauth-status .sendforce-oauth-status-text' );
 			var $connectBtn  = $( '#sf-conn-oauth-connect' );
 			var $disconnect  = $( '#sf-conn-oauth-disconnect' );
-			var hasToken     = !! conn.has_password;
-			if ( hasToken ) {
+
+			// The `password` field is dual-purpose (SMTP password OR OAuth refresh token),
+			// so we only interpret it as a refresh token when the connection is in API mode.
+			// In SMTP mode the OAuth panel is still visible (in case the user is switching),
+			// but we treat the password as a legitimate SMTP password and show "Not connected".
+			var apiMode     = ( conn.connection_type || '' ) === 'api';
+			var hasToken    = apiMode && !! conn.has_password;
+			var hasSecret   = !! conn.has_api_key;
+			var providerId  = ( 'gmail' === conn.provider )
+				? !! conn.gmail_client_id
+				: ( 'outlook' === conn.provider ? !! conn.outlook_client_id : false );
+			var fullyReady  = hasToken && hasSecret && providerId;
+			var partial     = hasToken && ( ! hasSecret || ! providerId );
+
+			$status.removeClass( 'is-connected is-incomplete' );
+
+			if ( fullyReady ) {
 				$status.addClass( 'is-connected' )
 					.text( conn.oauth_email
 						? 'Connected as ' + conn.oauth_email
 						: 'Connected.' );
 				$connectBtn.text( 'Reconnect' );
 				$disconnect.show();
+			} else if ( partial ) {
+				// Refresh token is stored (in API mode) but Client ID / Secret missing — orphaned.
+				$status.addClass( 'is-incomplete' )
+					.text( 'Connection has a stored OAuth token but the Client ID or Client Secret is missing. Re-enter your OAuth credentials and click Reconnect.' );
+				$connectBtn.text( 'Reconnect' );
+				$disconnect.show();
 			} else {
-				$status.removeClass( 'is-connected' )
-					.text( 'Not connected. Save the connection, then click Connect.' );
+				var helpText = apiMode
+					? 'Not connected. Save the connection, then click Connect.'
+					: 'Switch the connection to API mode above to use OAuth.';
+				$status.text( helpText );
 				$connectBtn.text( 'Connect with provider' );
 				$disconnect.hide();
 			}
