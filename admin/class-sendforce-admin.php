@@ -60,6 +60,12 @@ class SendForce_Admin {
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_init', array( $this, 'handle_actions' ) );
 		add_action( 'admin_notices', array( $this, 'show_conflict_notice' ) );
+
+		// On SendForce's own admin screens, suppress every other plugin's
+		// admin notice — they clutter our settings, hurt our UX, and most are
+		// unrelated promo/upsell banners. Our own conflict notice + the
+		// `settings_errors()` calls we make ourselves still render.
+		add_action( 'in_admin_header', array( $this, 'maybe_suppress_other_notices' ), 1000 );
 		add_action( 'wp_ajax_sendforce_dismiss_conflict', array( $this, 'ajax_dismiss_conflict' ) );
 
 		// AJAX handlers.
@@ -166,6 +172,52 @@ class SendForce_Admin {
 			'sendForceConflict',
 			array( 'ajaxUrl' => admin_url( 'admin-ajax.php' ) )
 		);
+	}
+
+	/**
+	 * On SendForce's own admin screens, strip every other plugin's admin
+	 * notice from the page so our UI doesn't get cluttered with promo
+	 * banners, "rate us" prompts, upgrade nags, etc.
+	 *
+	 * Runs at priority 1000 on `in_admin_header` so we fire AFTER all
+	 * plugins have had a chance to register their notices on `admin_init`,
+	 * but BEFORE WordPress prints the notices via `do_action( 'admin_notices' )`.
+	 *
+	 * Our own SendForce notices (conflict warning + settings_errors output)
+	 * are re-attached after the wipe so they continue to render.
+	 */
+	public function maybe_suppress_other_notices() {
+		if ( ! $this->is_sendforce_admin_screen() ) {
+			return;
+		}
+
+		// Wipe every plugin's notice — including ours, then re-attach ours.
+		remove_all_actions( 'admin_notices' );
+		remove_all_actions( 'all_admin_notices' );
+		remove_all_actions( 'user_admin_notices' );
+		remove_all_actions( 'network_admin_notices' );
+
+		// Re-attach our own notices so they still appear on our pages.
+		add_action( 'admin_notices', array( $this, 'show_conflict_notice' ) );
+	}
+
+	/**
+	 * Whether the current admin screen belongs to SendForce.
+	 *
+	 * @return bool
+	 */
+	private function is_sendforce_admin_screen() {
+		if ( ! function_exists( 'get_current_screen' ) ) {
+			return false;
+		}
+		$screen = get_current_screen();
+		if ( ! $screen ) {
+			return false;
+		}
+		// Top-level page id matches `toplevel_page_<menu_slug>`.
+		// Submenu ids match `<menu_label>_page_<menu_slug>` etc.
+		// Both contain our slug, so a substring match is the simplest reliable check.
+		return false !== strpos( (string) $screen->id, 'sendforce-mail-relay' );
 	}
 
 	/**
@@ -397,11 +449,18 @@ class SendForce_Admin {
 			return;
 		}
 
+		// Use file modification time as version → guaranteed cache busting on
+		// every CSS edit, no matter the user's browser cache settings.
+		$sendforce_admin_css_path = SENDFORCE_PLUGIN_DIR . 'assets/css/admin.css';
+		$sendforce_admin_css_ver  = file_exists( $sendforce_admin_css_path )
+			? (string) filemtime( $sendforce_admin_css_path )
+			: SENDFORCE_VERSION;
+
 		wp_enqueue_style(
 			'sendforce-admin',
 			SENDFORCE_PLUGIN_URL . 'assets/css/admin.css',
 			array(),
-			SENDFORCE_VERSION
+			$sendforce_admin_css_ver
 		);
 
 		wp_enqueue_style(

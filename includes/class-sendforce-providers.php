@@ -150,15 +150,18 @@ class SendForce_Providers {
 
 			// --- Row 3: More Popular Services ---
 			'zoho'         => array(
-				'label'          => __( 'Zoho Mail', 'sendforce-mail-relay' ),
-				'host'           => 'smtp.zoho.com',
-				'port'           => 587,
-				'encryption'     => 'tls',
-				'icon'           => 'Z',
-				'color'          => '#E8413C',
-				'api_supported'  => true,
-				'api_fields'     => array( 'api_key' ),
-				'api_key_label'  => __( 'Send Mail Token', 'sendforce-mail-relay' ),
+				'label'             => __( 'Zoho ZeptoMail', 'sendforce-mail-relay' ),
+				'host'              => 'smtp.zeptomail.com',
+				'port'              => 587,
+				'encryption'        => 'tls',
+				'icon'              => 'Z',
+				'color'             => '#E8413C',
+				'api_supported'     => true,
+				'api_fields'        => array( 'api_key' ),
+				'api_key_label'     => __( 'Send Mail Token', 'sendforce-mail-relay' ),
+				'username_label'    => __( 'SMTP Username', 'sendforce-mail-relay' ),
+				'username_default'  => 'emailapikey',
+				'username_help'     => __( 'ZeptoMail SMTP requires the literal word "emailapikey" as username. Use your Send Mail Token as the password.', 'sendforce-mail-relay' ),
 			),
 			'elasticemail' => array(
 				'label'         => __( 'Elastic Email', 'sendforce-mail-relay' ),

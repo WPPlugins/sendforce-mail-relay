@@ -108,11 +108,27 @@
 			// Show/hide SES SMTP region row.
 			$( '.sendforce-ses-region-field' )[ 'ses' === provider ? 'slideDown' : 'slideUp' ]( 200 );
 
-			// Show/hide custom SMTP host/port/enc fields.
+			// SMTP host/port/encryption fields are ALWAYS visible now — users
+			// should be able to verify what server they're connecting to,
+			// regardless of provider. Known providers pre-fill the fields,
+			// and "Other SMTP" leaves them blank for the user to fill in.
+			$( '.sendforce-custom-smtp-fields' ).slideDown( 200 );
+
 			if ( 'other' === provider ) {
-				$( '.sendforce-custom-smtp-fields' ).slideDown( 200 );
+				// Clear any previous provider's defaults so the form starts
+				// fresh — otherwise switching from "Elastic Email" to
+				// "Other SMTP" would leave smtp.elasticemail.com/2525 in
+				// the host/port fields.
+				$( '#sf-conn-host' ).val( '' );
+				$( '#sf-conn-port' ).val( 587 );
+				$( '#sf-conn-enc' ).val( 'tls' );
+				$( '#sf-conn-auth' ).prop( 'checked', true );
+				$( '#sf-conn-username' ).val( '' );
+				$( '#sf-conn-username-label' ).text( 'Username' );
+				$( '#sf-conn-username-help' ).removeClass( 'sendforce-help-warning' ).hide().text( '' );
+				$( '#sf-conn-password-label' ).text( 'Password' );
+				$( '#sf-conn-apikey-label' ).text( 'API Key' );
 			} else {
-				$( '.sendforce-custom-smtp-fields' ).slideUp( 200 );
 
 				// Fetch provider defaults via AJAX.
 				$.post( sendForce.ajax_url, {
