@@ -87,6 +87,7 @@ class SendForce_Admin {
 		add_action( 'wp_ajax_sendforce_reorder_routes', array( $this, 'ajax_reorder_routes' ) );
 		add_action( 'wp_ajax_sendforce_test_route', array( $this, 'ajax_test_route' ) );
 		add_action( 'wp_ajax_sendforce_toggle_routing', array( $this, 'ajax_toggle_routing' ) );
+		add_action( 'wp_ajax_sendforce_cleanup_logs_now', array( $this, 'ajax_cleanup_logs_now' ) );
 
 		// admin-post handlers (file download).
 		add_action( 'admin_post_sendforce_export_logs', array( $this, 'handle_export_logs' ) );
@@ -1242,9 +1243,16 @@ class SendForce_Admin {
 			}
 		}
 
-		// Preserve existing channel settings (channels are saved via AJAX, not this form).
-		$existing                = get_option( 'sendforce_alerts', array() );
-		$sanitized['channels']   = $existing['channels'] ?? array();
+		// Channel settings: prefer the incoming value (AJAX toggle / save_channel
+		// has already prepared `$input['channels']` with the up-to-date state).
+		// When the Summary Email form posts, it does NOT include `channels`, so
+		// we fall back to whatever's already in the DB so we don't wipe them.
+		if ( isset( $input['channels'] ) && is_array( $input['channels'] ) ) {
+			$sanitized['channels'] = $input['channels'];
+		} else {
+			$existing              = get_option( 'sendforce_alerts', array() );
+			$sanitized['channels'] = $existing['channels'] ?? array();
+		}
 
 		return $sanitized;
 	}
@@ -1832,6 +1840,42 @@ class SendForce_Admin {
 	}
 
 	/**
+	 * AJAX: run the log auto-clean immediately using the configured retention.
+	 */
+	public function ajax_cleanup_logs_now() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission.', 'sendforce-mail-relay' ) ) );
+		}
+
+		$settings       = get_option( 'sendforce_settings', array() );
+		$retention_days = isset( $settings['log_retention_days'] ) ? absint( $settings['log_retention_days'] ) : 30;
+
+		if ( 0 === $retention_days ) {
+			wp_send_json_error(
+				array(
+					'message' => __( 'Auto-clean is disabled (retention set to "Never Delete"). Change it in Settings → Delete Logs.', 'sendforce-mail-relay' ),
+				)
+			);
+		}
+
+		$logger  = new SendForce_Logger();
+		$deleted = $logger->cleanup_old_logs();
+
+		wp_send_json_success(
+			array(
+				'deleted' => $deleted,
+				'message' => sprintf(
+					/* translators: %d: number of deleted log rows */
+					_n( 'Removed %d old log entry.', 'Removed %d old log entries.', $deleted, 'sendforce-mail-relay' ),
+					$deleted
+				),
+			)
+		);
+	}
+
+	/**
 	 * AJAX: dry-run the routing engine against a sample email.
 	 */
 	public function ajax_test_route() {
@@ -1841,79 +1885,21 @@ class SendForce_Admin {
 		$source  = isset( $_POST['source'] )  ? sanitize_key( wp_unslash( $_POST['source'] ) )    : '';
 		$from    = isset( $_POST['from'] )    ? sanitize_email( wp_unslash( $_POST['from'] ) )    : '';
 
-		// Build a fake $atts that the router can evaluate. We bypass auto-detect
-		// by short-circuiting through a filter for this single test call.
-		$atts = array(
-			'to'      => $to,
-			'subject' => $subject,
-		);
-
-		// Allow the test caller to override the detected source plugin.
-		if ( $source ) {
-			$override = function () use ( $source ) { return $source; };
-			add_filter( 'sendforce_test_route_source_override', $override );
-		}
-
-		// Apply a temporary filter that swaps detect_source_plugin's result.
-		// The simplest approach: use a global flag the router can read. Here we just
-		// pass source via a custom filter and modify build_context — but for simplicity,
-		// we replicate the matching logic here.
-		$context = array(
-			'to'            => $to,
-			'to_domain'     => ( false !== strpos( $to, '@' ) ) ? strtolower( substr( strrchr( $to, '@' ), 1 ) ) : '',
-			'from_email'    => strtolower( $from ),
-			'from_domain'   => ( false !== strpos( $from, '@' ) ) ? strtolower( substr( strrchr( $from, '@' ), 1 ) ) : '',
-			'subject'       => $subject,
-			'source_plugin' => $source ?: 'wordpress-core',
-			'hour'          => (int) current_time( 'G' ),
-			'weekday'       => (int) current_time( 'N' ),
+		// Build a context the live router would build for this synthetic input,
+		// then call the SAME rule_matches() the production mailer uses. This
+		// guarantees the Test tool and the live router never drift.
+		$context = SendForce_Router::build_test_context(
+			array(
+				'to'            => $to,
+				'subject'       => $subject,
+				'from'          => $from,
+				'source_plugin' => $source ?: 'wordpress-core',
+			)
 		);
 
 		$matched = null;
 		foreach ( SendForce_Router::get_active_rules() as $rule ) {
-			// Re-implement match logic locally with our overridden context.
-			$conds = json_decode( $rule['conditions'], true );
-			if ( ! is_array( $conds ) || empty( $conds ) ) {
-				continue;
-			}
-			$ok = true;
-			foreach ( $conds as $c ) {
-				$type = $c['type'] ?? '';
-				$op   = $c['op']   ?? 'equals';
-				$val  = strtolower( (string) ( $c['value'] ?? '' ) );
-
-				if ( 'to_domain' === $type ) {
-					$h = $context['to_domain'];
-					if ( 'equals' === $op ) { $ok = ( $h === $val ); }
-					elseif ( 'contains' === $op ) { $ok = ( '' !== $val && false !== strpos( $h, $val ) ); }
-					elseif ( 'ends_with' === $op ) { $ok = ( '' !== $val && substr( $h, -strlen( $val ) ) === $val ); }
-					else { $ok = false; }
-				} elseif ( 'from_email' === $type ) {
-					$h = $context['from_email'];
-					if ( 'equals' === $op ) { $ok = ( $h === $val ); }
-					elseif ( 'contains' === $op ) { $ok = ( '' !== $val && false !== strpos( $h, $val ) ); }
-					elseif ( 'ends_with' === $op ) { $ok = ( '' !== $val && substr( $h, -strlen( $val ) ) === $val ); }
-					else { $ok = false; }
-				} elseif ( 'from_domain' === $type ) {
-					$h = $context['from_domain'];
-					if ( 'equals' === $op ) { $ok = ( $h === $val ); }
-					elseif ( 'contains' === $op ) { $ok = ( '' !== $val && false !== strpos( $h, $val ) ); }
-					elseif ( 'ends_with' === $op ) { $ok = ( '' !== $val && substr( $h, -strlen( $val ) ) === $val ); }
-					else { $ok = false; }
-				} elseif ( 'source_plugin' === $type ) {
-					$ok = ( strtolower( $context['source_plugin'] ) === $val );
-				} elseif ( 'subject_contains' === $type ) {
-					$ok = ( '' !== $val && false !== stripos( $context['subject'], $val ) );
-				} elseif ( 'to_pattern' === $type ) {
-					$regex = '#^' . str_replace( array( '\\*', '\\?' ), array( '.*', '.' ), preg_quote( $val, '#' ) ) . '$#i';
-					$ok = (bool) preg_match( $regex, $context['to'] );
-				} else {
-					// time_between, weekday — out of scope for the test tool.
-					$ok = true;
-				}
-				if ( ! $ok ) { break; }
-			}
-			if ( $ok ) {
+			if ( SendForce_Router::rule_matches( $rule, $context ) ) {
 				$matched = $rule;
 				break;
 			}

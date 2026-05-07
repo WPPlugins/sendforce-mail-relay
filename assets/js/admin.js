@@ -1342,5 +1342,55 @@
 			}
 		})();
 
+		// Email Log: "Clean Now" — runs the auto-clean immediately.
+		$( '#sendforce-cleanup-now' ).on( 'click', function() {
+			var $btn = $( this );
+			if ( $btn.prop( 'disabled' ) ) {
+				return;
+			}
+
+			sfShowConfirmModal({
+				title:       'Clean logs now?',
+				message:     'This will immediately delete log entries older than your configured retention period. This action cannot be undone.',
+				confirmText: 'Clean Now',
+				showIcon:    true,
+				onConfirm:   function() {
+					var originalHtml = $btn.html();
+					$btn.prop( 'disabled', true ).html( '<span class="dashicons dashicons-update sendforce-spin"></span> Cleaning...' );
+
+					$.post( sendForce.ajax_url, {
+						action: 'sendforce_cleanup_logs_now',
+						nonce: sendForce.nonce
+					}, function( response ) {
+						if ( response && response.success ) {
+							var msg = ( response.data && response.data.message ) || 'Cleanup complete.';
+							var $notice = $( '<div class="notice notice-success is-dismissible"><p>' + $( '<div>' ).text( msg ).html() + '</p></div>' );
+							$( '.wrap' ).first().prepend( $notice );
+							setTimeout( function() { window.location.reload(); }, 800 );
+						} else {
+							$btn.prop( 'disabled', false ).html( originalHtml );
+							var err = ( response && response.data && response.data.message ) || 'Cleanup failed.';
+							sfShowConfirmModal({
+								title:       'Cleanup failed',
+								message:     err,
+								confirmText: 'OK',
+								showIcon:    false,
+								onConfirm:   function() {}
+							});
+						}
+					}).fail( function() {
+						$btn.prop( 'disabled', false ).html( originalHtml );
+						sfShowConfirmModal({
+							title:       'Network error',
+							message:     'Could not reach the server. Please try again.',
+							confirmText: 'OK',
+							showIcon:    false,
+							onConfirm:   function() {}
+						});
+					});
+				}
+			});
+		});
+
 	});
 })( jQuery );

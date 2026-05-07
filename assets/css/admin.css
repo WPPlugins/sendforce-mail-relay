@@ -487,6 +487,10 @@
 	to { transform: rotate(360deg); }
 }
 
+.sendforce-spin {
+	animation: sf-spin 0.9s linear infinite;
+}
+
 .sendforce-btn-xs {
 	padding: 4px 8px;
 	font-size: 12px;
@@ -533,8 +537,14 @@
 	margin-bottom: 6px;
 }
 
+/* Base input + select. Selectors include element-qualified forms so we win
+   against WP admin's per-type rules (input[type="text"], input[type="email"],
+   etc.) — those have specificity (0,1,1) and would otherwise override us. */
 .sendforce-input,
-.sendforce-select {
+.sendforce-select,
+input.sendforce-input,
+select.sendforce-select,
+textarea.sendforce-input {
 	width: 100%;
 	height: 44px;
 	padding: 0 14px;
@@ -546,15 +556,22 @@
 	color: var(--sf-text);
 	transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 	outline: none;
+	box-shadow: none;
 }
 
 .sendforce-input:hover,
-.sendforce-select:hover {
+.sendforce-select:hover,
+input.sendforce-input:hover,
+select.sendforce-select:hover,
+textarea.sendforce-input:hover {
 	border-color: #94A3B8;
 }
 
 .sendforce-input:focus,
-.sendforce-select:focus {
+.sendforce-select:focus,
+input.sendforce-input:focus,
+select.sendforce-select:focus,
+textarea.sendforce-input:focus {
 	border-color: var(--sf-primary);
 	box-shadow: 0 0 0 3px rgba(29, 209, 161, 0.18);
 }
@@ -589,15 +606,36 @@
 	opacity: 0.7;
 }
 
-/* Number inputs */
-.sendforce-input[type="number"] {
+/* Number inputs — hide native spin buttons AND override WordPress admin's
+   input[type="number"] border (which has higher specificity than
+   .sendforce-input alone) so all fields share the same look. */
+.sendforce-input[type="number"],
+input[type="number"].sendforce-input {
 	-moz-appearance: textfield;
+	appearance: textfield;
+	height: 44px;
+	padding: 0 14px;
+	border: 1px solid #DDE1E6;
+	border-radius: 8px;
+	background: #fff;
+	box-shadow: none;
+	font-size: 14px;
+	color: var(--sf-text);
+	line-height: 1.5;
+}
+
+.sendforce-input[type="number"]:focus,
+input[type="number"].sendforce-input:focus {
+	border-color: var(--sf-primary);
+	box-shadow: 0 0 0 3px rgba(29, 209, 161, 0.18);
+	outline: none;
 }
 
 .sendforce-input[type="number"]::-webkit-inner-spin-button,
 .sendforce-input[type="number"]::-webkit-outer-spin-button {
-	opacity: 1;
-	height: 28px;
+	-webkit-appearance: none;
+	appearance: none;
+	margin: 0;
 }
 
 /* Password input */
@@ -780,21 +818,94 @@
 /* Checkbox column */
 .sendforce-th-cb,
 .sendforce-td-cb {
-	width: 36px;
-	text-align: center;
-	padding-left: 14px !important;
-	padding-right: 4px !important;
+	width: 44px;
+	text-align: left;
+	padding-left: 24px !important;
+	padding-right: 8px !important;
+	vertical-align: middle;
 }
 
 .sendforce-th-cb input,
 .sendforce-td-cb input {
 	margin: 0;
+	display: block;
 }
 
 /* Log header — filter tabs only row */
 .sendforce-log-header {
 	border-bottom: 1px solid var(--sf-border-light);
 	padding: 16px 24px;
+}
+
+/* "via rule: X" badge — surfaces when a Smart Routing rule routed an email */
+.sendforce-log-rule-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin-top: 2px;
+	font-size: 11px;
+	font-weight: 500;
+	color: #4338CA;
+	background: #EEF2FF;
+	border-radius: 999px;
+	padding: 1px 8px;
+	white-space: nowrap;
+}
+
+.sendforce-log-rule-badge .dashicons {
+	font-size: 12px;
+	width: 12px;
+	height: 12px;
+}
+
+/* Auto-clean status row (above filter bar) */
+.sendforce-log-autoclean {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 24px;
+	background: #FAFBFC;
+	border-bottom: 1px solid var(--sf-border-light);
+	font-size: 13px;
+	color: var(--sf-text);
+}
+
+.sendforce-log-autoclean-info {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.sendforce-log-autoclean-info .dashicons {
+	color: var(--sf-text-muted);
+	font-size: 18px;
+	width: 18px;
+	height: 18px;
+}
+
+.sendforce-log-autoclean-text strong {
+	color: var(--sf-text);
+	margin-right: 4px;
+}
+
+.sendforce-log-autoclean-text a {
+	color: var(--sf-primary);
+	text-decoration: none;
+}
+
+.sendforce-log-autoclean-text a:hover {
+	text-decoration: underline;
+}
+
+.sendforce-log-autoclean-disabled {
+	color: #B45309;
+}
+
+.sendforce-log-autoclean-actions {
+	flex-shrink: 0;
 }
 
 /* Filter bar */
@@ -3150,6 +3261,13 @@
 	flex-shrink: 0;
 }
 
+.sendforce-channel-icon svg {
+	width: 20px;
+	height: 20px;
+	display: block;
+	color: #fff;
+}
+
 .sendforce-channel-info {
 	flex: 1;
 	min-width: 0;
@@ -3248,9 +3366,11 @@
 	color: var(--sf-text);
 }
 
-/* Textarea */
-.sendforce-textarea {
+/* Textarea — element-qualified to beat the textarea.sendforce-input base rule. */
+.sendforce-textarea,
+textarea.sendforce-textarea {
 	height: auto;
+	padding: 10px 14px;
 	resize: vertical;
 	font-family: var(--sf-font);
 	line-height: 1.5;
@@ -3293,17 +3413,6 @@
 	border: 1px solid #FECACA;
 }
 
-/* Btn success */
-.sendforce-btn-success {
-	background: var(--sf-success);
-	color: #fff;
-	border: none;
-}
-
-.sendforce-btn-success:hover {
-	background: #16A34A;
-	color: #fff;
-}
 
 /* Btn outline */
 .sendforce-btn-outline {
@@ -4203,6 +4312,28 @@
 	font-size: 14px;
 	width: 14px;
 	height: 14px;
+}
+
+.sendforce-route-card-warning {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	color: #92400E;
+	background: #FEF3C7;
+	border: 1px solid #FCD34D;
+	border-radius: 999px;
+	padding: 2px 9px;
+	margin-left: 6px;
+	cursor: help;
+}
+
+.sendforce-route-card-warning .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	color: #B45309;
 }
 
 .sendforce-route-card-flex {

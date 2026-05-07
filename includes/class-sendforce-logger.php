@@ -170,6 +170,8 @@ class SendForce_Logger {
 
 	/**
 	 * Clean up old log entries.
+	 *
+	 * @return int Number of rows deleted (0 if retention is "forever").
 	 */
 	public function cleanup_old_logs() {
 		global $wpdb;
@@ -178,15 +180,17 @@ class SendForce_Logger {
 		$retention_days = isset( $settings['log_retention_days'] ) ? absint( $settings['log_retention_days'] ) : 30;
 
 		if ( 0 === $retention_days ) {
-			return; // 0 means keep forever.
+			return 0; // 0 means keep forever.
 		}
 
-		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$deleted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
 				"DELETE FROM {$wpdb->prefix}sendforce_logs WHERE created_at < %s",
 				gmdate( 'Y-m-d H:i:s', strtotime( "-{$retention_days} days" ) )
 			)
 		);
+
+		return (int) $deleted;
 	}
 
 	/**

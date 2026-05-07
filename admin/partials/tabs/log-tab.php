@@ -41,6 +41,13 @@ $sendforce_base_url    = admin_url( 'admin.php?page=sendforce-mail-relay&tab=ema
 $sendforce_date_query  = ( $sendforce_date_from ? '&date_from=' . rawurlencode( $sendforce_date_from ) : '' ) . ( $sendforce_date_to ? '&date_to=' . rawurlencode( $sendforce_date_to ) : '' ) . ( $search ? '&s=' . rawurlencode( $search ) : '' );
 $sendforce_has_filters = $search || $sendforce_date_from || $sendforce_date_to;
 
+// Auto-clean status (used by the status row above the filter form).
+$sendforce_log_settings        = get_option( 'sendforce_settings', array() );
+$sendforce_log_retention_days  = isset( $sendforce_log_settings['log_retention_days'] ) ? absint( $sendforce_log_settings['log_retention_days'] ) : 30;
+$sendforce_log_next_cleanup_ts = wp_next_scheduled( 'sendforce_cleanup_logs' );
+$sendforce_log_next_cleanup    = $sendforce_log_next_cleanup_ts ? wp_date( 'M j, g:i a', $sendforce_log_next_cleanup_ts ) : __( 'Not scheduled', 'sendforce-mail-relay' );
+$sendforce_log_settings_url    = admin_url( 'admin.php?page=sendforce-mail-relay&tab=settings' );
+
 // Count by status.
 global $wpdb;
 $sendforce_total_all    = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -94,6 +101,44 @@ $sendforce_export_base = wp_nonce_url(
 			<a href="<?php echo esc_url( $sendforce_base_url . '&status=failed' . $sendforce_date_query ); ?>" class="sendforce-filter-tab <?php echo 'failed' === $status ? 'active' : ''; ?>">
 				<?php esc_html_e( 'Failed', 'sendforce-mail-relay' ); ?> (<?php echo esc_html( $sendforce_total_failed ); ?>)
 			</a>
+		</div>
+	</div>
+
+	<!-- Auto-clean status row -->
+	<div class="sendforce-log-autoclean" id="sendforce-log-autoclean">
+		<div class="sendforce-log-autoclean-info">
+			<span class="dashicons dashicons-trash"></span>
+			<span class="sendforce-log-autoclean-text">
+				<?php if ( 0 === $sendforce_log_retention_days ) : ?>
+					<strong><?php esc_html_e( 'Auto-clean:', 'sendforce-mail-relay' ); ?></strong>
+					<span class="sendforce-log-autoclean-disabled"><?php esc_html_e( 'Disabled — logs are kept forever.', 'sendforce-mail-relay' ); ?></span>
+					<a href="<?php echo esc_url( $sendforce_log_settings_url ); ?>"><?php esc_html_e( 'Change in Settings', 'sendforce-mail-relay' ); ?></a>
+				<?php else : ?>
+					<strong><?php esc_html_e( 'Auto-clean:', 'sendforce-mail-relay' ); ?></strong>
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %d: retention days */
+							_n( 'Delete logs older than %d day', 'Delete logs older than %d days', $sendforce_log_retention_days, 'sendforce-mail-relay' ),
+							$sendforce_log_retention_days
+						)
+					);
+					?>
+					· <?php esc_html_e( 'Next run:', 'sendforce-mail-relay' ); ?> <?php echo esc_html( $sendforce_log_next_cleanup ); ?>
+					· <a href="<?php echo esc_url( $sendforce_log_settings_url ); ?>"><?php esc_html_e( 'Change', 'sendforce-mail-relay' ); ?></a>
+				<?php endif; ?>
+			</span>
+		</div>
+		<div class="sendforce-log-autoclean-actions">
+			<button
+				type="button"
+				class="sendforce-btn sendforce-btn-sm sendforce-btn-outline"
+				id="sendforce-cleanup-now"
+				<?php disabled( 0 === $sendforce_log_retention_days ); ?>
+			>
+				<span class="dashicons dashicons-update"></span>
+				<?php esc_html_e( 'Clean Now', 'sendforce-mail-relay' ); ?>
+			</button>
 		</div>
 	</div>
 
@@ -217,11 +262,33 @@ $sendforce_export_base = wp_nonce_url(
 						</tr>
 					</thead>
 					<tbody>
-						<?php foreach ( $sendforce_items as $sendforce_item ) : ?>
+						<?php foreach ( $sendforce_items as $sendforce_item ) :
+							$sendforce_matched_rule = '';
+							if ( ! empty( $sendforce_item->debug_data ) ) {
+								$sendforce_debug = json_decode( $sendforce_item->debug_data, true );
+								if ( is_array( $sendforce_debug ) && ! empty( $sendforce_debug['matched_rule'] ) ) {
+									$sendforce_matched_rule = (string) $sendforce_debug['matched_rule'];
+								}
+							}
+							?>
 							<tr>
 								<td class="sendforce-td-cb"><input type="checkbox" name="log_ids[]" value="<?php echo absint( $sendforce_item->id ); ?>" /></td>
 								<td class="sendforce-td-email"><?php echo esc_html( $sendforce_item->to_email ); ?></td>
-								<td><?php echo esc_html( wp_trim_words( $sendforce_item->subject, 8 ) ); ?></td>
+								<td>
+									<?php echo esc_html( wp_trim_words( $sendforce_item->subject, 8 ) ); ?>
+									<?php if ( $sendforce_matched_rule ) : ?>
+										<span class="sendforce-log-rule-badge" title="<?php esc_attr_e( 'This email was routed by a Smart Routing rule', 'sendforce-mail-relay' ); ?>">
+											<span class="dashicons dashicons-randomize" aria-hidden="true"></span>
+											<?php
+											printf(
+												/* translators: %s: rule label */
+												esc_html__( 'via rule: %s', 'sendforce-mail-relay' ),
+												esc_html( $sendforce_matched_rule )
+											);
+											?>
+										</span>
+									<?php endif; ?>
+								</td>
 								<td>
 									<span class="sendforce-badge sendforce-badge-<?php echo esc_attr( $sendforce_item->status ); ?>">
 										<?php echo esc_html( ucfirst( $sendforce_item->status ) ); ?>

@@ -26,11 +26,14 @@ $sendforce_all_days = array(
 	'sun' => __( 'Sun', 'sendforce-mail-relay' ),
 );
 
+// Channel logos live in /assets/images/channels/<filename>.svg. Each SVG uses
+// fill="currentColor" so .sendforce-channel-icon's CSS color (#fff) decides
+// the glyph color, and the colored background of the circle comes from `color`.
 $sendforce_channel_meta = array(
 	'telegram' => array(
 		'label' => 'Telegram',
 		'color' => '#229ED9',
-		'init'  => 'TG',
+		'icon'  => 'telegram.svg',
 		'fields' => array(
 			'bot_token' => array(
 				'label'       => __( 'Bot Token', 'sendforce-mail-relay' ),
@@ -47,7 +50,7 @@ $sendforce_channel_meta = array(
 	'slack'    => array(
 		'label' => 'Slack',
 		'color' => '#4A154B',
-		'init'  => 'SL',
+		'icon'  => 'slack.svg',
 		'fields' => array(
 			'webhook_url' => array(
 				'label'       => __( 'Webhook URL', 'sendforce-mail-relay' ),
@@ -59,7 +62,7 @@ $sendforce_channel_meta = array(
 	'discord'  => array(
 		'label' => 'Discord',
 		'color' => '#5865F2',
-		'init'  => 'DC',
+		'icon'  => 'discord.svg',
 		'fields' => array(
 			'webhook_url' => array(
 				'label'       => __( 'Webhook URL', 'sendforce-mail-relay' ),
@@ -71,7 +74,7 @@ $sendforce_channel_meta = array(
 	'pushover' => array(
 		'label' => 'Pushover',
 		'color' => '#E8002D',
-		'init'  => 'PO',
+		'icon'  => 'pushover.svg',
 		'fields' => array(
 			'user_key'  => array(
 				'label'       => __( 'User Key', 'sendforce-mail-relay' ),
@@ -88,7 +91,7 @@ $sendforce_channel_meta = array(
 	'teams'       => array(
 		'label'  => 'Microsoft Teams',
 		'color'  => '#6264A7',
-		'init'   => 'MT',
+		'icon'   => 'teams.svg',
 		'fields' => array(
 			'webhook_url' => array(
 				'label'       => __( 'Webhook URL', 'sendforce-mail-relay' ),
@@ -100,7 +103,7 @@ $sendforce_channel_meta = array(
 	'google_chat' => array(
 		'label'  => 'Google Chat',
 		'color'  => '#00AC47',
-		'init'   => 'GC',
+		'icon'   => 'google-chat.svg',
 		'fields' => array(
 			'webhook_url' => array(
 				'label'       => __( 'Webhook URL', 'sendforce-mail-relay' ),
@@ -112,7 +115,7 @@ $sendforce_channel_meta = array(
 	'webhook'     => array(
 		'label'  => 'Custom Webhook',
 		'color'  => '#6B7280',
-		'init'   => 'WH',
+		'icon'   => 'webhook.svg',
 		'fields' => array(
 			'webhook_url' => array(
 				'label'       => __( 'Webhook URL', 'sendforce-mail-relay' ),
@@ -122,6 +125,33 @@ $sendforce_channel_meta = array(
 		),
 	),
 );
+
+// Whitelist for wp_kses when echoing the icon SVGs below.
+$sendforce_channel_svg_kses = array(
+	'svg'    => array( 'viewbox' => true, 'xmlns' => true, 'fill' => true, 'stroke' => true, 'stroke-width' => true, 'stroke-linecap' => true, 'stroke-linejoin' => true, 'aria-hidden' => true, 'focusable' => true ),
+	'path'   => array( 'd' => true, 'fill' => true, 'stroke' => true, 'stroke-width' => true, 'stroke-linecap' => true, 'stroke-linejoin' => true ),
+	'circle' => array( 'cx' => true, 'cy' => true, 'r' => true, 'fill' => true ),
+);
+
+/**
+ * Read a channel SVG file and return its contents. Cached per request so we
+ * don't hit disk multiple times even though only ~7 channels render today.
+ *
+ * @param string $filename Just the basename (e.g. "telegram.svg") — NOT a path.
+ * @return string SVG markup, or '' when the file is missing.
+ */
+if ( ! function_exists( 'sendforce_get_channel_svg' ) ) {
+	function sendforce_get_channel_svg( $filename ) {
+		static $cache = array();
+		$filename = basename( $filename ); // defense-in-depth: no path traversal.
+		if ( isset( $cache[ $filename ] ) ) {
+			return $cache[ $filename ];
+		}
+		$path = SENDFORCE_PLUGIN_DIR . 'assets/images/channels/' . $filename;
+		$cache[ $filename ] = is_readable( $path ) ? (string) file_get_contents( $path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		return $cache[ $filename ];
+	}
+}
 ?>
 
 <div class="sendforce-page-header">
@@ -169,7 +199,7 @@ $sendforce_channel_meta = array(
 						id="sendforce_summary_emails"
 						name="sendforce_alerts[summary_emails]"
 						class="sendforce-input sendforce-textarea"
-						rows="3"
+						rows="2"
 						placeholder="<?php esc_attr_e( '{site_admin}', 'sendforce-mail-relay' ); ?>"
 					><?php echo esc_textarea( $sendforce_summary_emails ); ?></textarea>
 					<p class="sendforce-help">
@@ -198,7 +228,9 @@ $sendforce_channel_meta = array(
 				</div>
 
 				<div style="margin-top:24px;">
-					<?php submit_button( __( 'Save Settings', 'sendforce-mail-relay' ), 'sendforce-btn sendforce-btn-primary', 'submit', false ); ?>
+					<button type="submit" name="submit" class="sendforce-btn sendforce-btn-primary">
+						<?php esc_html_e( 'Save Settings', 'sendforce-mail-relay' ); ?>
+					</button>
 				</div>
 
 			</form>
@@ -224,8 +256,9 @@ $sendforce_channel_meta = array(
 					<div
 						class="sendforce-channel-icon"
 						style="background:<?php echo esc_attr( $sendforce_meta['color'] ); ?>;"
+						aria-label="<?php echo esc_attr( $sendforce_meta['label'] ); ?>"
 					>
-						<?php echo esc_html( $sendforce_meta['init'] ); ?>
+						<?php echo wp_kses( sendforce_get_channel_svg( $sendforce_meta['icon'] ), $sendforce_channel_svg_kses ); ?>
 					</div>
 					<div class="sendforce-channel-info">
 						<span class="sendforce-channel-name"><?php echo esc_html( $sendforce_meta['label'] ); ?></span>
@@ -246,7 +279,7 @@ $sendforce_channel_meta = array(
 					<div class="sendforce-channel-actions">
 						<button
 							type="button"
-							class="sendforce-btn sendforce-btn-success sendforce-btn-sm sendforce-configure-channel"
+							class="sendforce-btn sendforce-btn-primary sendforce-btn-sm sendforce-configure-channel"
 							data-channel="<?php echo esc_attr( $sendforce_channel_key ); ?>"
 							data-label="<?php echo esc_attr( $sendforce_meta['label'] ); ?>"
 							data-color="<?php echo esc_attr( $sendforce_meta['color'] ); ?>"

@@ -107,13 +107,50 @@ $sendforce_total_routes  = count( $sendforce_routes );
 				$sendforce_conds = array();
 			}
 
-			// Resolve current target connection's display label.
-			$sendforce_action_id    = (string) ( $sendforce_r['action_value'] ?? '' );
-			$sendforce_action_label = '';
-			foreach ( $sendforce_connections as $sendforce_c ) {
-				if ( ( $sendforce_c['id'] ?? '' ) === $sendforce_action_id ) {
-					$sendforce_action_label = $sendforce_c['label'] ?? $sendforce_c['provider'] ?? '(unnamed)';
-					break;
+			// Resolve current target connection's display label and detect when
+			// it points at a deleted / missing connection (silent fall-through risk).
+			$sendforce_action_id      = (string) ( $sendforce_r['action_value'] ?? '' );
+			$sendforce_action_type    = (string) ( $sendforce_r['action_type'] ?? 'connection' );
+			$sendforce_action_label   = '';
+			$sendforce_action_missing = false;
+
+			if ( 'roundrobin' === $sendforce_action_type ) {
+				$sendforce_rr_ids     = array_filter( array_map( 'trim', explode( ',', $sendforce_action_id ) ) );
+				$sendforce_rr_labels  = array();
+				$sendforce_rr_missing = array();
+				foreach ( $sendforce_rr_ids as $sendforce_rr_id ) {
+					$sendforce_rr_label = '';
+					if ( 'phpmail' === $sendforce_rr_id ) {
+						$sendforce_rr_label = __( 'WordPress phpmail()', 'sendforce-mail-relay' );
+					} else {
+						foreach ( $sendforce_connections as $sendforce_c ) {
+							if ( ( $sendforce_c['id'] ?? '' ) === $sendforce_rr_id ) {
+								$sendforce_rr_label = $sendforce_c['label'] ?? $sendforce_c['provider'] ?? '(unnamed)';
+								break;
+							}
+						}
+					}
+					if ( '' === $sendforce_rr_label ) {
+						$sendforce_action_missing = true;
+						$sendforce_rr_missing[]   = $sendforce_rr_id;
+					} else {
+						$sendforce_rr_labels[] = $sendforce_rr_label;
+					}
+				}
+				$sendforce_action_label = $sendforce_rr_labels
+					? __( 'Round-robin:', 'sendforce-mail-relay' ) . ' ' . implode( ', ', $sendforce_rr_labels )
+					: '';
+			} elseif ( 'phpmail' === $sendforce_action_id ) {
+				$sendforce_action_label = __( 'WordPress phpmail()', 'sendforce-mail-relay' );
+			} elseif ( '' !== $sendforce_action_id ) {
+				foreach ( $sendforce_connections as $sendforce_c ) {
+					if ( ( $sendforce_c['id'] ?? '' ) === $sendforce_action_id ) {
+						$sendforce_action_label = $sendforce_c['label'] ?? $sendforce_c['provider'] ?? '(unnamed)';
+						break;
+					}
+				}
+				if ( '' === $sendforce_action_label ) {
+					$sendforce_action_missing = true;
 				}
 			}
 			?>
@@ -130,6 +167,12 @@ $sendforce_total_routes  = count( $sendforce_routes );
 						<span class="sendforce-route-card-target">
 							<span class="dashicons dashicons-arrow-right-alt2" aria-hidden="true"></span>
 							<?php echo esc_html( $sendforce_action_label ); ?>
+						</span>
+					<?php endif; ?>
+					<?php if ( $sendforce_action_missing ) : ?>
+						<span class="sendforce-route-card-warning" title="<?php esc_attr_e( 'This rule points at a connection that has been deleted. The rule is silently skipped at runtime — pick a new target connection or disable the rule.', 'sendforce-mail-relay' ); ?>">
+							<span class="dashicons dashicons-warning" aria-hidden="true"></span>
+							<?php esc_html_e( 'Connection missing', 'sendforce-mail-relay' ); ?>
 						</span>
 					<?php endif; ?>
 					<span class="sendforce-route-card-flex"></span>

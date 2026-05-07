@@ -193,6 +193,64 @@ class SendForce_Router {
 	}
 
 	/**
+	 * Build a context array from explicit test inputs (used by the Test Routing
+	 * tool). Mirrors build_context() but skips backtrace detection and lets the
+	 * caller pin source_plugin / hour / weekday explicitly.
+	 *
+	 * @param array $params Keys: to, subject, from, source_plugin, hour, weekday.
+	 * @return array
+	 */
+	public static function build_test_context( $params ) {
+		$to            = (string) ( $params['to']            ?? '' );
+		$subject       = (string) ( $params['subject']       ?? '' );
+		$from          = strtolower( (string) ( $params['from'] ?? '' ) );
+		$source_plugin = (string) ( $params['source_plugin'] ?? 'wordpress-core' );
+
+		$to_domain = ( false !== strpos( $to, '@' ) )
+			? strtolower( substr( strrchr( $to, '@' ), 1 ) )
+			: '';
+
+		$from_domain = ( false !== strpos( $from, '@' ) )
+			? strtolower( substr( strrchr( $from, '@' ), 1 ) )
+			: '';
+
+		return array(
+			'to'             => $to,
+			'to_domain'      => $to_domain,
+			'from_email'     => $from,
+			'from_domain'    => $from_domain,
+			'subject'        => $subject,
+			'source_plugin'  => $source_plugin ?: 'wordpress-core',
+			'hour'           => isset( $params['hour'] )    ? (int) $params['hour']    : (int) current_time( 'G' ),
+			'weekday'        => isset( $params['weekday'] ) ? (int) $params['weekday'] : (int) current_time( 'N' ),
+		);
+	}
+
+	/**
+	 * Returns true if the given connection id resolves to a live connection
+	 * (or the special "phpmail" pseudo-id). Used by the rule list UI to flag
+	 * rules whose target has been deleted.
+	 *
+	 * @param string $connection_id
+	 * @return bool
+	 */
+	public static function connection_exists( $connection_id ) {
+		if ( 'phpmail' === $connection_id ) {
+			return true;
+		}
+		if ( '' === (string) $connection_id ) {
+			return false;
+		}
+		$conns = (array) get_option( 'sendforce_connections', array() );
+		foreach ( $conns as $c ) {
+			if ( isset( $c['id'] ) && $c['id'] === $connection_id ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Master "Enable Smart Routing" switch. Defaults to on so existing installs
 	 * with rules don't silently stop matching after upgrade.
 	 *
@@ -205,11 +263,14 @@ class SendForce_Router {
 	/**
 	 * Test whether a rule's conditions ALL match the given context.
 	 *
+	 * Public so the admin "Test Routing" tool evaluates rules through the
+	 * exact same logic the live mailer uses — preventing UI/runtime drift.
+	 *
 	 * @param array $rule
 	 * @param array $context
 	 * @return bool
 	 */
-	private static function rule_matches( $rule, $context ) {
+	public static function rule_matches( $rule, $context ) {
 		$conditions = json_decode( $rule['conditions'], true );
 		if ( ! is_array( $conditions ) || empty( $conditions ) ) {
 			return false;
