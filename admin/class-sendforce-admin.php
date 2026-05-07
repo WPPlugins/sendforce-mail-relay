@@ -1847,6 +1847,7 @@ class SendForce_Admin {
 
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_send_json_error( array( 'message' => __( 'You do not have permission.', 'sendforce-mail-relay' ) ) );
+			return;
 		}
 
 		$settings       = get_option( 'sendforce_settings', array() );
@@ -1858,6 +1859,7 @@ class SendForce_Admin {
 					'message' => __( 'Auto-clean is disabled (retention set to "Never Delete"). Change it in Settings → Delete Logs.', 'sendforce-mail-relay' ),
 				)
 			);
+			return;
 		}
 
 		$logger  = new SendForce_Logger();

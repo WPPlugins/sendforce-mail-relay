@@ -45,7 +45,7 @@ $sendforce_has_filters = $search || $sendforce_date_from || $sendforce_date_to;
 $sendforce_log_settings        = get_option( 'sendforce_settings', array() );
 $sendforce_log_retention_days  = isset( $sendforce_log_settings['log_retention_days'] ) ? absint( $sendforce_log_settings['log_retention_days'] ) : 30;
 $sendforce_log_next_cleanup_ts = wp_next_scheduled( 'sendforce_cleanup_logs' );
-$sendforce_log_next_cleanup    = $sendforce_log_next_cleanup_ts ? wp_date( 'M j, g:i a', $sendforce_log_next_cleanup_ts ) : __( 'Not scheduled', 'sendforce-mail-relay' );
+$sendforce_log_next_cleanup    = $sendforce_log_next_cleanup_ts ? wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $sendforce_log_next_cleanup_ts ) : __( 'Not scheduled', 'sendforce-mail-relay' );
 $sendforce_log_settings_url    = admin_url( 'admin.php?page=sendforce-mail-relay&tab=settings' );
 
 // Count by status.
