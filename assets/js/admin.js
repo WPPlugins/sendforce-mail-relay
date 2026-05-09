@@ -168,6 +168,20 @@
 						if ( data.api_key_label ) {
 							$( '#sf-conn-apikey-label' ).text( data.api_key_label );
 						}
+						// Provider-specific API key hint (format, gotchas, where
+						// to find it). Distinct from #sf-conn-apikey-help which
+						// shows the "Saved. Leave blank to keep current" notice.
+						var $apikeyHint = $( '#sf-conn-apikey-provider-hint' );
+						if ( data.api_key_help ) {
+							if ( ! $apikeyHint.length ) {
+								$apikeyHint = $( '<span id="sf-conn-apikey-provider-hint" class="sendforce-help"></span>' )
+									.css({ display: 'block', marginTop: '4px', color: 'var(--sf-text-secondary)' });
+								$( '#sf-conn-apikey' ).after( $apikeyHint );
+							}
+							$apikeyHint.text( data.api_key_help ).show();
+						} else if ( $apikeyHint.length ) {
+							$apikeyHint.hide();
+						}
 					}
 				});
 			}
@@ -391,13 +405,39 @@
 			});
 		});
 
+		// Live GUID-shape detection for the Client Secret / API Key field.
+		// AADSTS7000215 is one of the most common Microsoft 365 setup mistakes:
+		// users paste the "Secret ID" column (a GUID) from Azure instead of
+		// the "Value" column (the actual secret). Microsoft client secrets
+		// are NEVER GUIDs, so we warn the moment a GUID-shaped value is
+		// pasted into the Client Secret field for an Outlook connection.
+		$( document ).on( 'input paste', '#sf-conn-apikey', function() {
+			var $field   = $( this );
+			var $warning = $( '#sf-conn-apikey-guid-warning' );
+			// Defer one tick so the value reflects the paste.
+			setTimeout( function() {
+				var value    = ( $field.val() || '' ).trim();
+				var provider = ( $( '#sf-conn-provider' ).val() || '' ).toLowerCase();
+				var isGuid   = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test( value );
+				$warning.toggle( isGuid && ( provider === 'outlook' || provider === 'gmail' ) );
+			}, 0 );
+		});
+
 		// Save connection.
 		$( '#sendforce-conn-save' ).on( 'click', function() {
 			var $btn    = $( this );
 			var $notice = $( '#sendforce-conn-notice' );
+			var savingLabel = ( sendForce.strings && sendForce.strings.saving ) ? sendForce.strings.saving : 'Saving…';
 
-			$btn.prop( 'disabled', true ).text( sendForce.strings.saving );
-			$notice.hide().removeClass( 'success error' );
+			// FluentSMTP-style busy state: spinner inside the button +
+			// inline "Validating data" status text below. The button retains
+			// its width via inline-block so the layout doesn't jump.
+			$btn.prop( 'disabled', true )
+				.html( '<span class="dashicons dashicons-update sendforce-spin" style="vertical-align:middle;margin-right:4px;"></span>' + savingLabel );
+			$notice.removeClass( 'success error' )
+				.addClass( 'sendforce-notice-validating' )
+				.text( 'Validating data. Please wait…' )
+				.show();
 
 			var data = {
 				action:          'sendforce_save_connection',
@@ -426,6 +466,7 @@
 
 			$.post( sendForce.ajax_url, data, function( response ) {
 				$btn.prop( 'disabled', false ).text( 'Save Connection' );
+				$notice.removeClass( 'sendforce-notice-validating' );
 
 				if ( response.success ) {
 					var conn = response.data;
@@ -497,7 +538,10 @@
 				}
 			}).fail( function() {
 				$btn.prop( 'disabled', false ).text( 'Save Connection' );
-				$notice.addClass( 'error' ).text( 'Request failed. Please try again.' ).show();
+				$notice.removeClass( 'sendforce-notice-validating' )
+					.addClass( 'error' )
+					.text( 'Request failed. Please try again.' )
+					.show();
 			});
 		});
 
@@ -1264,13 +1308,65 @@
 			}
 		}
 
+		// Helper: handle the OAuth result returned by the popup callback page.
+		// Reloads the settings tab with notice params so the existing notice-
+		// rendering code path (further down in this file) shows the message
+		// and the connection-status panel re-renders.
+		function sfHandleOauthResult( data ) {
+			if ( ! data ) return;
+			var status  = data.status  || 'error';
+			var message = data.message || '';
+			var url = window.location.pathname
+				+ '?page=sendforce-mail-relay&tab=settings'
+				+ '&sf_oauth_status='  + encodeURIComponent( status )
+				+ '&sf_oauth_message=' + encodeURIComponent( message );
+			window.location.replace( url );
+		}
+
+		// Install the OAuth result listeners ONCE per page load. Three independent
+		// channels are used because cross-origin popup navigation (to Microsoft /
+		// Google and back) breaks `window.opener` in modern browsers under
+		// Cross-Origin-Opener-Policy, so postMessage alone is unreliable.
+		//
+		// Channel 1: localStorage event — popup writes to localStorage, parent
+		//   listens for storage event. Works across the cross-origin gap because
+		//   localStorage is shared per-origin and the storage event fires in
+		//   OTHER same-origin windows when a value changes.
+		// Channel 2: postMessage — best-effort fallback when window.opener
+		//   survives the cross-origin trip (older browsers / no COOP header).
+		// Channel 3: popup-closed polling — set up per-click below; if the
+		//   popup is closed without either of the above firing, parent reloads
+		//   anyway to refresh status from the DB.
+		if ( ! window.sendforceOAuthListenerInstalled ) {
+			window.sendforceOAuthListenerInstalled = true;
+			window.addEventListener( 'storage', function( e ) {
+				if ( e.key !== 'sendforce_oauth_result' || ! e.newValue ) return;
+				try {
+					var data = JSON.parse( e.newValue );
+					try { localStorage.removeItem( 'sendforce_oauth_result' ); } catch ( err ) {}
+					sfHandleOauthResult( data );
+				} catch ( err ) {}
+			}, false );
+			window.addEventListener( 'message', function( event ) {
+				if ( event.origin !== window.location.origin ) return;
+				if ( ! event.data || event.data.type !== 'sendforce_oauth' ) return;
+				sfHandleOauthResult( event.data );
+			}, false );
+		}
+
 		$( document ).on( 'click', '#sf-conn-oauth-connect', function( e ) {
 			e.preventDefault();
 			var $btn    = $( this );
 			var connId  = $btn.data( 'conn-id' );
 			var provider = $btn.data( 'provider' );
 			if ( ! connId ) {
-				alert( 'Save the connection first (with your Client ID + Client Secret), then click Connect.' );
+				sfShowConfirmModal({
+					title:       'Save the connection first',
+					message:     'Enter your Client ID and Client Secret, then click "Save Connection". After it\'s saved you can click "Connect with provider" to authorise.',
+					confirmText: 'OK',
+					showIcon:    false,
+					onConfirm:   function() {}
+				});
 				return;
 			}
 			$btn.prop( 'disabled', true ).text( 'Opening provider…' );
@@ -1281,40 +1377,118 @@
 				provider: provider
 			}, function( response ) {
 				if ( response.success && response.data && response.data.authorize_url ) {
-					window.location.href = response.data.authorize_url;
+					// Clear any stale result from a previous attempt so the
+					// storage listener doesn't fire on a leftover value.
+					try { localStorage.removeItem( 'sendforce_oauth_result' ); } catch ( err ) {}
+
+					// Open the provider's consent screen in a centered popup so
+					// the user doesn't lose their settings page. If the browser
+					// blocks the popup, fall back to a full-page redirect.
+					var w = 600, h = 720;
+					var left = Math.max( 0, ( window.screen.width  - w ) / 2 );
+					var top  = Math.max( 0, ( window.screen.height - h ) / 2 );
+					var features = 'width=' + w + ',height=' + h
+						+ ',left=' + left + ',top=' + top
+						+ ',resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no,location=yes';
+					var popup = window.open( response.data.authorize_url, 'sendforce_oauth', features );
+					if ( ! popup || popup.closed || typeof popup.closed === 'undefined' ) {
+						// Popup blocked — fall back to current-window redirect.
+						window.location.href = response.data.authorize_url;
+						return;
+					}
+					try { popup.focus(); } catch ( e ) {}
+					// Restore the button so the user can retry if they close
+					// the popup without finishing.
+					$btn.prop( 'disabled', false ).text( 'Connect with provider' );
+
+					// Channel 3: poll for popup close as a final safety net.
+					// If the popup closed and neither localStorage nor
+					// postMessage has fired (e.g. user closed it manually,
+					// or the callback page crashed), check localStorage one
+					// more time and otherwise just reload the settings tab
+					// so the connection panel re-reads its state from the DB.
+					var pollHandle = setInterval( function() {
+						if ( ! popup.closed ) return;
+						clearInterval( pollHandle );
+						// Give the storage event a beat to land first.
+						setTimeout( function() {
+							var stored = null;
+							try { stored = localStorage.getItem( 'sendforce_oauth_result' ); } catch ( err ) {}
+							if ( stored ) {
+								try { localStorage.removeItem( 'sendforce_oauth_result' ); } catch ( err ) {}
+								try {
+									sfHandleOauthResult( JSON.parse( stored ) );
+									return;
+								} catch ( err ) {}
+							}
+							// No result captured — popup was closed mid-flow.
+							// Reload anyway so the connection-status panel
+							// reflects whatever the DB now shows.
+							window.location.reload();
+						}, 250 );
+					}, 500 );
 				} else {
 					$btn.prop( 'disabled', false ).text( 'Connect with provider' );
-					alert( ( response && response.data ) ? response.data : 'Failed to start OAuth flow.' );
+					sfShowConfirmModal({
+						title:       'Could not start authorisation',
+						message:     ( response && response.data ) ? String( response.data ) : 'Failed to start OAuth flow.',
+						confirmText: 'OK',
+						showIcon:    false,
+						onConfirm:   function() {}
+					});
 				}
 			}).fail( function() {
 				$btn.prop( 'disabled', false ).text( 'Connect with provider' );
-				alert( 'Network error. Try again.' );
+				sfShowConfirmModal({
+					title:       'Network error',
+					message:     'Could not reach the server. Please try again.',
+					confirmText: 'OK',
+					showIcon:    false,
+					onConfirm:   function() {}
+				});
 			});
 		});
 
 		$( document ).on( 'click', '#sf-conn-oauth-disconnect', function( e ) {
 			e.preventDefault();
-			if ( ! confirm( 'Disconnect this account? You will need to reconnect to send via this connection.' ) ) {
-				return;
-			}
 			var $btn    = $( this );
 			var connId  = $btn.data( 'conn-id' );
-			$btn.prop( 'disabled', true );
-			$.post( sendForce.ajax_url, {
-				action:  'sendforce_disconnect_oauth',
-				nonce:   sendForce.nonce,
-				conn_id: connId
-			}, function( response ) {
-				$btn.prop( 'disabled', false );
-				if ( response.success ) {
-					// Re-render the OAuth status to reflect disconnection.
-					sfRenderOauthStatus( { has_password: false } );
-				} else {
-					alert( ( response && response.data ) ? response.data : 'Failed to disconnect.' );
+			sfShowConfirmModal({
+				title:       'Disconnect this account?',
+				message:     'You will need to reconnect to send via this connection. Stored OAuth tokens will be removed.',
+				confirmText: 'Disconnect',
+				showIcon:    true,
+				onConfirm:   function() {
+					$btn.prop( 'disabled', true );
+					$.post( sendForce.ajax_url, {
+						action:  'sendforce_disconnect_oauth',
+						nonce:   sendForce.nonce,
+						conn_id: connId
+					}, function( response ) {
+						$btn.prop( 'disabled', false );
+						if ( response.success ) {
+							// Re-render the OAuth status to reflect disconnection.
+							sfRenderOauthStatus( { has_password: false } );
+						} else {
+							sfShowConfirmModal({
+								title:       'Disconnect failed',
+								message:     ( response && response.data ) ? String( response.data ) : 'Failed to disconnect.',
+								confirmText: 'OK',
+								showIcon:    false,
+								onConfirm:   function() {}
+							});
+						}
+					}).fail( function() {
+						$btn.prop( 'disabled', false );
+						sfShowConfirmModal({
+							title:       'Network error',
+							message:     'Could not reach the server. Please try again.',
+							confirmText: 'OK',
+							showIcon:    false,
+							onConfirm:   function() {}
+						});
+					});
 				}
-			}).fail( function() {
-				$btn.prop( 'disabled', false );
-				alert( 'Network error.' );
 			});
 		});
 

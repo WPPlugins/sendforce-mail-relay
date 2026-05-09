@@ -57,7 +57,7 @@ class SendForce_API_Resend extends SendForce_API_Mailer {
 		$response = $this->make_request(
 			'https://api.resend.com/emails',
 			array(
-				'Authorization' => 'Bearer ' . $this->get_api_key(),
+				'Authorization' => 'Bearer ' . $this->strip_auth_prefix( $this->get_api_key(), 'Bearer ' ),
 				'Content-Type'  => 'application/json',
 				'User-Agent'    => 'SendForce-Mail-Relay/' . SENDFORCE_VERSION,
 			),

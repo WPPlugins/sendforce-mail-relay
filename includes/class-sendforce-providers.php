@@ -96,6 +96,7 @@ class SendForce_Providers {
 				'has_region'     => true,
 				'api_fields'     => array( 'api_key', 'ses_region' ),
 				'api_key_label'  => __( 'Secret Access Key', 'sendforce-mail-relay' ),
+				'api_key_help'   => __( 'Get this from AWS Console → IAM → Users → your user → Security credentials → Create access key. The Secret Access Key is shown ONCE at creation (40+ mixed-case characters with /, +, =), so copy it immediately. The Access Key ID (starts with AKIA, 20 chars) goes in the field above. The IAM user needs the policy "AmazonSESFullAccess" or at minimum permission "ses:SendEmail" / "ses:SendRawEmail" on the SES region you select. New AWS accounts start in the SES Sandbox — you can only send to verified email addresses until you request production access in the SES console.', 'sendforce-mail-relay' ),
 				'api_extra'      => array(
 					'username' => __( 'Access Key ID', 'sendforce-mail-relay' ),
 				),
@@ -159,6 +160,7 @@ class SendForce_Providers {
 				'api_supported'     => true,
 				'api_fields'        => array( 'api_key' ),
 				'api_key_label'     => __( 'Send Mail Token', 'sendforce-mail-relay' ),
+				'api_key_help'      => __( 'Get this from ZeptoMail → Mail Agents → your agent → Setup Info → API tab → "Send Mail Token". Paste only the token itself (e.g. wSsVR60o+cz1XaH8m1Su…) — if you paste the full "Zoho-enczapikey TOKEN" line from the docs, SendForce will strip the prefix automatically. Make sure the From address domain is verified in your ZeptoMail account; unverified domains are rejected.', 'sendforce-mail-relay' ),
 				'username_label'    => __( 'SMTP Username', 'sendforce-mail-relay' ),
 				'username_default'  => 'emailapikey',
 				'username_help'     => __( 'ZeptoMail SMTP requires the literal word "emailapikey" as username. Use your Send Mail Token as the password.', 'sendforce-mail-relay' ),

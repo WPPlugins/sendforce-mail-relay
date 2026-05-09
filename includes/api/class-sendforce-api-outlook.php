@@ -44,6 +44,13 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 		$from_email    = $this->get_from_email();
 
 		if ( empty( $client_id ) || empty( $client_secret ) ) {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => '(not attempted)',
+				'resp_code' => 0,
+				'resp_body' => 'MARKER_v1024_PRECHECK: client_id="' . substr( $client_id, 0, 8 ) . '..." client_secret length=' . strlen( $client_secret ) . '. Save the connection with both Application (Client) ID and Client Secret before sending.',
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 
@@ -59,9 +66,19 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 		} elseif ( ! empty( $tenant_id ) ) {
 			$access_token = $this->get_access_token_via_client_credentials( $tenant_id, $client_id, $client_secret );
 		} else {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => '(token endpoint)',
+				'resp_code' => 0,
+				'resp_body' => 'No refresh_token stored and no tenant_id configured — cannot acquire an access token. Click "Connect with provider" to authorise the connection, or enter a Tenant ID for the app-only / client_credentials flow.',
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 		if ( ! $access_token ) {
+			// $this->last_debug was populated by get_access_token_*() with the
+			// raw token-endpoint response (typically AADSTS70008 / invalid_grant
+			// when the refresh token has been revoked or the consent expired).
 			return false;
 		}
 
@@ -133,16 +150,20 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 			? 'https://graph.microsoft.com/v1.0/me/sendMail'
 			: 'https://graph.microsoft.com/v1.0/users/' . rawurlencode( $from_email ) . '/sendMail';
 
-		$response = wp_remote_post(
+		// Use the base class's make_request() instead of calling wp_remote_post
+		// directly, so the request/response are captured into $this->last_debug.
+		// Without this, get_last_debug() returns an empty array and the mailer
+		// surfaces only the generic "Failed to send email via Microsoft 365 API"
+		// message — losing the actual Graph error (ErrorAccessDenied,
+		// MailboxNotEnabledForRESTAPI, AADSTS70008 token expired, etc.) that
+		// users need to diagnose the failure.
+		$response = $this->make_request(
 			$url,
 			array(
-				'timeout' => 30,
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $access_token,
-					'Content-Type'  => 'application/json',
-				),
-				'body'    => wp_json_encode( $body ),
-			)
+				'Authorization' => 'Bearer ' . $access_token,
+				'Content-Type'  => 'application/json',
+			),
+			$body
 		);
 
 		if ( is_wp_error( $response ) ) {
@@ -180,11 +201,25 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 		);
 
 		if ( is_wp_error( $response ) ) {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => $url,
+				'resp_code' => 0,
+				'resp_body' => 'Token endpoint network error: ' . $response->get_error_message(),
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		if ( 200 !== $code ) {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => $url,
+				'resp_code' => $code,
+				'resp_body' => mb_strimwidth( (string) wp_remote_retrieve_body( $response ), 0, 4000, '…' ),
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 
@@ -222,11 +257,25 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 		);
 
 		if ( is_wp_error( $response ) ) {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => $url,
+				'resp_code' => 0,
+				'resp_body' => 'Token endpoint network error: ' . $response->get_error_message(),
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		if ( 200 !== $code ) {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => $url,
+				'resp_code' => $code,
+				'resp_body' => mb_strimwidth( (string) wp_remote_retrieve_body( $response ), 0, 4000, '…' ),
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 

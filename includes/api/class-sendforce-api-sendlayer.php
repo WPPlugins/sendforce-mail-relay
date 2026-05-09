@@ -65,7 +65,7 @@ class SendForce_API_Sendlayer extends SendForce_API_Mailer {
 		$response = $this->make_request(
 			'https://console.sendlayer.com/api/v1/email',
 			array(
-				'Authorization' => 'Bearer ' . $this->get_api_key(),
+				'Authorization' => 'Bearer ' . $this->strip_auth_prefix( $this->get_api_key(), 'Bearer ' ),
 				'Content-Type'  => 'application/json',
 			),
 			$body

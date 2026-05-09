@@ -246,24 +246,29 @@ class SendForce_OAuth {
 	 * @return string
 	 */
 	private function build_authorize_url( $provider, $client_id, $tenant_id, $state ) {
+		// IMPORTANT: WordPress's add_query_arg() does NOT URL-encode values it
+		// inserts. Using it for the OAuth authorize URL would leave the `&`
+		// characters inside our redirect_uri value un-escaped, and Microsoft /
+		// Google would parse the trailing `&tab=settings&sf_oauth=callback`
+		// as additional top-level query params — truncating the redirect_uri
+		// at the first `&` and producing AADSTS50011 / redirect_uri_mismatch.
+		// http_build_query() with PHP_QUERY_RFC3986 correctly percent-encodes
+		// every value, so the redirect_uri arrives intact.
 		if ( 'gmail' === $provider ) {
-			return add_query_arg(
-				array(
-					'client_id'     => $client_id,
-					'redirect_uri'  => self::get_redirect_uri(),
-					'response_type' => 'code',
-					'scope'         => 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email',
-					'access_type'   => 'offline',
-					'prompt'        => 'consent', // Forces refresh_token re-issue on re-auth.
-					'state'         => $state,
-				),
-				'https://accounts.google.com/o/oauth2/v2/auth'
+			$endpoint = 'https://accounts.google.com/o/oauth2/v2/auth';
+			$params   = array(
+				'client_id'     => $client_id,
+				'redirect_uri'  => self::get_redirect_uri(),
+				'response_type' => 'code',
+				'scope'         => 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email',
+				'access_type'   => 'offline',
+				'prompt'        => 'consent', // Forces refresh_token re-issue on re-auth.
+				'state'         => $state,
 			);
-		}
-
-		// Microsoft 365.
-		return add_query_arg(
-			array(
+		} else {
+			// Microsoft 365.
+			$endpoint = 'https://login.microsoftonline.com/' . rawurlencode( $tenant_id ) . '/oauth2/v2.0/authorize';
+			$params   = array(
 				'client_id'     => $client_id,
 				'redirect_uri'  => self::get_redirect_uri(),
 				'response_type' => 'code',
@@ -271,9 +276,10 @@ class SendForce_OAuth {
 				'scope'         => 'https://graph.microsoft.com/Mail.Send https://graph.microsoft.com/User.Read offline_access',
 				'state'         => $state,
 				'prompt'        => 'consent',
-			),
-			'https://login.microsoftonline.com/' . rawurlencode( $tenant_id ) . '/oauth2/v2.0/authorize'
-		);
+			);
+		}
+
+		return $endpoint . '?' . http_build_query( $params, '', '&', PHP_QUERY_RFC3986 );
 	}
 
 	/**
@@ -396,20 +402,104 @@ class SendForce_OAuth {
 	}
 
 	/**
-	 * Redirect back to the settings tab with a success/error notice in a query
-	 * arg. The JS picks this up and renders an admin notice.
+	 * Finish the OAuth callback. The "Connect with provider" button opens
+	 * the consent screen in a popup window since 1.0.24 — when that's the
+	 * case we want to close the popup and tell the parent window to
+	 * refresh. When the popup was blocked the JS falls back to a full-page
+	 * redirect, in which case we need to redirect the current window back
+	 * to the settings tab. We can't reliably distinguish the two cases
+	 * server-side, so we emit a small HTML page that does both:
+	 *   - If `window.opener` exists: postMessage to it and close self.
+	 *   - Else: window.location.replace() to the settings tab fallback URL.
+	 *
+	 * @param string $type    "success" or "error".
+	 * @param string $message Notice text.
 	 */
 	private function redirect_with_notice( $type, $message ) {
-		$url = add_query_arg(
+		$fallback_url = add_query_arg(
 			array(
-				'page'              => 'sendforce-mail-relay',
-				'tab'               => 'settings',
-				'sf_oauth_status'   => $type,
-				'sf_oauth_message'  => rawurlencode( $message ),
+				'page'             => 'sendforce-mail-relay',
+				'tab'              => 'settings',
+				'sf_oauth_status'  => $type,
+				'sf_oauth_message' => rawurlencode( $message ),
 			),
 			admin_url( 'admin.php' )
 		);
-		wp_safe_redirect( $url );
+
+		$payload = array(
+			'type'    => 'sendforce_oauth',
+			'status'  => $type,
+			'message' => $message,
+		);
+
+		nocache_headers();
+		header( 'Content-Type: text/html; charset=utf-8' );
+		?><!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title><?php esc_html_e( 'Completing connection…', 'sendforce-mail-relay' ); ?></title>
+<style>
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; text-align: center; padding: 60px 20px; color: #1d2327; background: #f0f0f1; margin: 0; }
+.box { max-width: 420px; margin: 0 auto; background: #fff; border: 1px solid #c3c4c7; border-radius: 8px; padding: 32px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+h1 { font-size: 18px; margin: 0 0 8px; }
+p { margin: 0; color: #50575e; font-size: 14px; }
+.spinner { width: 32px; height: 32px; margin: 0 auto 16px; border: 3px solid #dcdcde; border-top-color: #2271b1; border-radius: 50%; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="box">
+<div class="spinner" aria-hidden="true"></div>
+<h1><?php esc_html_e( 'Completing connection…', 'sendforce-mail-relay' ); ?></h1>
+<p><?php esc_html_e( 'You can close this window if it does not close automatically.', 'sendforce-mail-relay' ); ?></p>
+</div>
+<script>
+(function() {
+	var payload  = <?php echo wp_json_encode( $payload ); ?>;
+	var fallback = <?php echo wp_json_encode( $fallback_url ); ?>;
+	var inPopup  = false;
+
+	// Channel 1: localStorage. Most reliable across the cross-origin trip
+	// because the browser shares localStorage per-origin and fires a storage
+	// event in OTHER same-origin windows when the value changes — even if
+	// `window.opener` was severed by Cross-Origin-Opener-Policy.
+	try {
+		localStorage.setItem( 'sendforce_oauth_result', JSON.stringify( payload ) );
+		inPopup = true;
+	} catch ( e ) {}
+
+	// Channel 2: postMessage. Best-effort fallback for browsers/configs
+	// where window.opener survives the cross-origin navigation.
+	try {
+		if ( window.opener && ! window.opener.closed ) {
+			window.opener.postMessage( payload, window.location.origin );
+			inPopup = true;
+		}
+	} catch ( e ) {}
+
+	if ( inPopup ) {
+		// Give channels 1 and 2 a beat to be received by the parent, then
+		// close ourselves. The parent's polling loop will reload the
+		// settings tab if the storage event somehow didn't fire.
+		setTimeout( function() {
+			try { window.close(); } catch ( e ) {}
+			// Some Chromium versions refuse to close popups they didn't
+			// open — fall through to the redirect so the user isn't stuck
+			// on this splash screen.
+			setTimeout( function() { window.location.replace( fallback ); }, 800 );
+		}, 250 );
+		return;
+	}
+
+	// Not opened as a popup (popup-blocked fallback flow). Just redirect
+	// the current window back to the settings tab.
+	window.location.replace( fallback );
+})();
+</script>
+</body>
+</html>
+		<?php
 		exit;
 	}
 }

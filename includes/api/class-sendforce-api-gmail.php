@@ -44,12 +44,22 @@ class SendForce_API_Gmail extends SendForce_API_Mailer {
 		$from_name     = $this->get_from_name();
 
 		if ( empty( $client_id ) || empty( $client_secret ) || empty( $refresh_token ) ) {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => '(not attempted)',
+				'resp_code' => 0,
+				'resp_body' => 'PRECHECK: client_id length=' . strlen( $client_id ) . ', client_secret length=' . strlen( $client_secret ) . ', refresh_token length=' . strlen( $refresh_token ) . '. Save the connection with Client ID + Client Secret, then click "Connect with provider" to acquire the refresh token before sending.',
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 
 		// Get a fresh access token using the refresh token.
 		$access_token = $this->get_access_token( $client_id, $client_secret, $refresh_token );
 		if ( ! $access_token ) {
+			// $this->last_debug was populated by get_access_token() with the
+			// raw token-endpoint response (typically invalid_grant when the
+			// refresh token has been revoked or expired).
 			return false;
 		}
 
@@ -83,27 +93,23 @@ class SendForce_API_Gmail extends SendForce_API_Mailer {
 		// URL-safe base64 encode as required by Gmail API.
 		$encoded = rtrim( strtr( base64_encode( $raw ), '+/', '-_' ), '=' );
 
-		// Send via Gmail API.
+		// Send via Gmail API. Use the base class's make_request() so the
+		// request/response are captured into $this->last_debug — without that,
+		// errors like invalidArgument (malformed raw email), failedPrecondition
+		// (delegation issues) or quotaExceeded never surface to the user and
+		// they only see a generic "Failed to send email via Gmail API".
 		$url = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
 
-		$response = wp_remote_post(
+		$response = $this->make_request(
 			$url,
 			array(
-				'timeout' => 30,
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $access_token,
-					'Content-Type'  => 'application/json',
-				),
-				'body'    => wp_json_encode( array( 'raw' => $encoded ) ),
-			)
+				'Authorization' => 'Bearer ' . $access_token,
+				'Content-Type'  => 'application/json',
+			),
+			array( 'raw' => $encoded )
 		);
 
-		if ( is_wp_error( $response ) ) {
-			return false;
-		}
-
-		$code = (int) wp_remote_retrieve_response_code( $response );
-		return ( 200 === $code );
+		return $this->is_success( $response );
 	}
 
 	/**
@@ -115,8 +121,9 @@ class SendForce_API_Gmail extends SendForce_API_Mailer {
 	 * @return string|false Access token or false on failure.
 	 */
 	private function get_access_token( $client_id, $client_secret, $refresh_token ) {
+		$url      = 'https://oauth2.googleapis.com/token';
 		$response = wp_remote_post(
-			'https://oauth2.googleapis.com/token',
+			$url,
 			array(
 				'timeout' => 15,
 				'body'    => array(
@@ -129,11 +136,25 @@ class SendForce_API_Gmail extends SendForce_API_Mailer {
 		);
 
 		if ( is_wp_error( $response ) ) {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => $url,
+				'resp_code' => 0,
+				'resp_body' => 'Token endpoint network error: ' . $response->get_error_message(),
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		if ( 200 !== $code ) {
+			$this->last_debug = array(
+				'provider'  => $this->get_name(),
+				'url'       => $url,
+				'resp_code' => $code,
+				'resp_body' => mb_strimwidth( (string) wp_remote_retrieve_body( $response ), 0, 4000, '…' ),
+				'timestamp' => current_time( 'mysql' ),
+			);
 			return false;
 		}
 

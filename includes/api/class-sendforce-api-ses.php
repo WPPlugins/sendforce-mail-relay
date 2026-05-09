@@ -112,18 +112,21 @@ class SendForce_API_SES extends SendForce_API_Mailer {
 		$signature     = hash_hmac( 'sha256', $string_to_sign, $k_signing );
 		$authorization = "AWS4-HMAC-SHA256 Credential={$access_key}/{$scope}, SignedHeaders={$signed_headers}, Signature={$signature}";
 
-		$response = wp_remote_post(
+		// Use the base class's make_request() so request/response are captured
+		// into $this->last_debug. Without this, get_last_debug() returns empty
+		// and the mailer surfaces only the generic "Failed to send email via
+		// Amazon SES API" message, hiding the real SES error like
+		// MessageRejected, MailFromDomainNotVerifiedException, Throttling, or
+		// SendingPausedException that users need to diagnose the failure.
+		$response = $this->make_request(
 			$url,
 			array(
-				'headers' => array(
-					'Content-Type'  => 'application/json',
-					'Host'          => $host,
-					'X-Amz-Date'    => $date,
-					'Authorization' => $authorization,
-				),
-				'body'    => $payload,
-				'timeout' => 30,
-			)
+				'Content-Type'  => 'application/json',
+				'Host'          => $host,
+				'X-Amz-Date'    => $date,
+				'Authorization' => $authorization,
+			),
+			$payload
 		);
 
 		return $this->is_success( $response );

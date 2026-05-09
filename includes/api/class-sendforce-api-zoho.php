@@ -62,10 +62,17 @@ class SendForce_API_Zoho extends SendForce_API_Mailer {
 			);
 		}
 
+		// Tolerate users pasting the full Authorization header value from
+		// ZeptoMail's docs (e.g. "Zoho-enczapikey wSsVR60o…"). Without this
+		// strip, we'd end up sending "Authorization: Zoho-enczapikey
+		// Zoho-enczapikey wSsVR60o…" which ZeptoMail rejects with
+		// TM_4001 / SERR_157 "Invalid API Token found".
+		$token = $this->strip_auth_prefix( $this->get_api_key(), 'Zoho-enczapikey ' );
+
 		$response = $this->make_request(
 			'https://api.zeptomail.com/v1.1/email',
 			array(
-				'Authorization' => 'Zoho-enczapikey ' . $this->get_api_key(),
+				'Authorization' => 'Zoho-enczapikey ' . $token,
 				'Content-Type'  => 'application/json',
 			),
 			$body

@@ -77,7 +77,31 @@ abstract class SendForce_API_Mailer {
 	 * @return string
 	 */
 	protected function get_api_key() {
-		return SendForce_Mailer::decrypt_password( $this->settings['api_key'] ?? '' );
+		// trim() catches the very common case where a user copy-pastes a key
+		// from a provider dashboard and accidentally grabs trailing whitespace
+		// or a stray newline. Some providers (e.g. SendGrid) reject auth
+		// headers containing non-printable characters with a generic 401.
+		return trim( (string) SendForce_Mailer::decrypt_password( $this->settings['api_key'] ?? '' ) );
+	}
+
+	/**
+	 * Strip a leading auth-header prefix (e.g. "Bearer ", "Zoho-enczapikey ")
+	 * if the user pasted the full Authorization header value from a provider's
+	 * docs instead of the bare token. Without this, we'd send headers like
+	 * "Authorization: Bearer Bearer SG.xxxxx" which every provider rejects.
+	 *
+	 * @param string $value  Raw token value (typically from get_api_key()).
+	 * @param string $prefix Prefix to strip if present (case-insensitive),
+	 *                       e.g. "Bearer " — include the trailing space if
+	 *                       the prefix has one in the auth header.
+	 * @return string Trimmed token without the prefix.
+	 */
+	protected function strip_auth_prefix( $value, $prefix ) {
+		$value = trim( (string) $value );
+		if ( '' !== $prefix && 0 === stripos( $value, $prefix ) ) {
+			$value = trim( substr( $value, strlen( $prefix ) ) );
+		}
+		return $value;
 	}
 
 	/**

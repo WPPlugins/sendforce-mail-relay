@@ -1486,6 +1486,23 @@ class SendForce_Admin {
 		$new_password = sanitize_text_field( wp_unslash( $_POST['password'] ?? '' ) );
 		$new_api_key  = sanitize_text_field( wp_unslash( $_POST['api_key'] ?? '' ) );
 
+		// Server-side guard against the most common Microsoft 365 / Gmail
+		// setup mistake: pasting the Azure "Secret ID" column (a GUID) into
+		// the Client Secret field instead of the "Value" column. Microsoft
+		// client secret values are never GUIDs, so we hard-reject anything
+		// that matches the GUID shape for OAuth providers. AADSTS7000215 is
+		// the resulting Microsoft error otherwise — and users repeatedly
+		// burn 30+ minutes diagnosing it.
+		if (
+			! empty( $new_api_key )
+			&& in_array( $data['provider'] ?? '', array( 'outlook', 'gmail' ), true )
+			&& preg_match( '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $new_api_key )
+		) {
+			wp_send_json_error(
+				__( 'Client Secret looks like a GUID — that is the Secret ID column from Azure, not the Value column. Microsoft client secret values are random strings (containing ~ . _ characters), never GUIDs. Go back to Azure → Certificates & secrets → New client secret → copy the VALUE column (only shown once, immediately after creation), then paste it here.', 'sendforce-mail-relay' )
+			);
+		}
+
 		if ( empty( $conn_id ) ) {
 			// New connection.
 			$data['id']          = 'conn_' . substr( md5( uniqid( '', true ) ), 0, 12 );

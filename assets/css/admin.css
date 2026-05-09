@@ -491,6 +491,14 @@
 	animation: sf-spin 0.9s linear infinite;
 }
 
+/* Inline "Validating data. Please wait…" status text shown next to the
+   Save Connection button while the AJAX save is in flight. Distinct from
+   .success / .error so the colour matches an info/processing state. */
+.sendforce-notice-inline.sendforce-notice-validating {
+	color: #2271b1;
+	font-style: italic;
+}
+
 .sendforce-btn-xs {
 	padding: 4px 8px;
 	font-size: 12px;

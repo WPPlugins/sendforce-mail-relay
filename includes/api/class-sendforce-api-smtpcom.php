@@ -68,7 +68,7 @@ class SendForce_API_SMTPcom extends SendForce_API_Mailer {
 		$response = $this->make_request(
 			'https://api.smtp.com/v4/messages',
 			array(
-				'Authorization' => 'Bearer ' . $this->get_api_key(),
+				'Authorization' => 'Bearer ' . $this->strip_auth_prefix( $this->get_api_key(), 'Bearer ' ),
 				'Content-Type'  => 'application/json',
 			),
 			$body
