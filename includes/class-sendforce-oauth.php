@@ -45,7 +45,20 @@ class SendForce_OAuth {
 	 * @return string
 	 */
 	public static function get_redirect_uri() {
-		return admin_url( 'admin.php?page=sendforce-mail-relay&tab=settings&' . self::QUERY_PARAM . '=callback' );
+		// Build via add_query_arg() on top of a clean admin.php URL so any other
+		// plugin filtering `admin_url` (e.g. security or caching plugins) can't
+		// strip the query string from the path. Some `admin_url` filters drop
+		// or rewrite query strings passed in the path argument, which produces
+		// a truncated redirect_uri sent to the OAuth provider and an
+		// AADSTS50011 / redirect_uri_mismatch error at Microsoft.
+		return add_query_arg(
+			array(
+				'page'            => 'sendforce-mail-relay',
+				'tab'             => 'settings',
+				self::QUERY_PARAM => 'callback',
+			),
+			admin_url( 'admin.php' )
+		);
 	}
 
 	/**

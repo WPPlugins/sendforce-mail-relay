@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: smtp, wp smtp, email log, mailer, email api
 Requires at least: 5.9
 Tested up to: 6.9
-Stable tag: 1.0.22
+Stable tag: 1.0.23
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -329,7 +329,8 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 == Changelog ==
 
-= 1.0.22 =
+= 1.0.23 =
+* Fix: **Gmail / Microsoft 365 OAuth redirect URI is now constructed defensively** so security and caching plugins (e.g. Wordfence, LiteSpeed Cache) that filter `admin_url` cannot strip the query string from the path and produce a truncated `redirect_uri`. Resolves the intermittent `AADSTS50011` (redirect URI mismatch) errors some users hit when clicking "Connect with provider" for Microsoft 365. The final URL is unchanged — only the construction is now immune to third-party `admin_url` filters.
 * i18n: Email Log "Next run" timestamp now uses the site's configured **date/time format** (Settings → General) instead of a hardcoded English style. Sites running in non-English locales will now see the cleanup schedule formatted naturally.
 * Hardening: Expanded the `wp_kses` whitelist used to render channel logos on the Alerts tab — adds `xmlns:xlink`, `role`, `aria-label`, `width`, `height`, `fill-rule`, `clip-rule`, the `<g>` element, and a few missing path/circle attributes. No behaviour change for the bundled icons; future channel logos with these attributes will render instead of being silently stripped.
 * Tweak: `ajax_cleanup_logs_now` handler now explicitly `return`s after each `wp_send_json_error()`. `wp_send_json_error` already terminates via `wp_die`, so behaviour is unchanged — purely a clarity improvement.
@@ -490,8 +491,8 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 == Upgrade Notice ==
 
-= 1.0.22 =
-Minor polish release. Email Log "Next run" timestamp now respects your site's date/time format. Hardened SVG attribute whitelist for channel logos. No breaking changes.
+= 1.0.23 =
+Fixes intermittent Microsoft 365 / Gmail OAuth `AADSTS50011` redirect URI mismatch errors caused by third-party security/caching plugins filtering `admin_url`. Also: Email Log "Next run" timestamp respects your site's date/time format, and the channel-logo SVG attribute whitelist is hardened. Recommended upgrade if you use OAuth (Gmail or M365).
 
 = 1.0.21 =
 Email Log gets a "Clean Now" button and an at-a-glance auto-clean status row. Routed emails now show the matching rule in the log. Routing rules pointing at deleted connections now show a warning. Real brand logos for Slack/Discord/Teams/Telegram/Google Chat/Pushover/Webhook on the Alerts tab. Fixes a rare race where saving the Summary Email form could wipe alert channels.
