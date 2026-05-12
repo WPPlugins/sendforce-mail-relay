@@ -67,31 +67,27 @@ class SendForce_API_Gmail extends SendForce_API_Mailer {
 		$parsed     = $this->parse_headers( $headers );
 		$recipients = $this->normalize_to( $to );
 
-		// Build raw RFC 2822 email message.
-		$content_type = 'text/html' === $parsed['content_type'] ? 'text/html' : 'text/plain';
-
-		$raw  = 'From: ' . $from_name . ' <' . $from_email . ">\r\n";
-		$raw .= 'To: ' . implode( ', ', $recipients ) . "\r\n";
-
-		if ( ! empty( $parsed['cc'] ) ) {
-			$raw .= 'Cc: ' . implode( ', ', $parsed['cc'] ) . "\r\n";
-		}
-		if ( ! empty( $parsed['bcc'] ) ) {
-			$raw .= 'Bcc: ' . implode( ', ', $parsed['bcc'] ) . "\r\n";
-		}
-		if ( ! empty( $parsed['reply_to'] ) ) {
-			$raw .= 'Reply-To: ' . $parsed['reply_to'] . "\r\n";
-		}
-
-		$raw .= 'Subject: ' . $subject . "\r\n";
-		$raw .= 'MIME-Version: 1.0' . "\r\n";
-		$raw .= 'Content-Type: ' . $content_type . '; charset=UTF-8' . "\r\n";
-		$raw .= 'Content-Transfer-Encoding: base64' . "\r\n";
-		$raw .= "\r\n";
-		$raw .= chunk_split( base64_encode( $message ) );
+		// Build raw RFC 2822 message via the shared helper. Bcc IS included
+		// in MIME headers because Gmail extracts the actual recipient list
+		// from the raw message (unlike SES, which has a separate envelope).
+		$raw = $this->build_raw_mime(
+			array(
+				'from_email'   => $from_email,
+				'from_name'    => $from_name,
+				'to'           => $recipients,
+				'cc'           => $parsed['cc'],
+				'bcc'          => $parsed['bcc'],
+				'reply_to'     => $parsed['reply_to'],
+				'subject'      => $subject,
+				'message'      => $message,
+				'content_type' => $parsed['content_type'],
+				'attachments'  => is_array( $attachments ) ? $attachments : array(),
+				'include_bcc'  => true,
+			)
+		);
 
 		// URL-safe base64 encode as required by Gmail API.
-		$encoded = rtrim( strtr( base64_encode( $raw ), '+/', '-_' ), '=' );
+		$encoded = rtrim( strtr( base64_encode( $raw ), '+/', '-_' ), '=' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Gmail API requires URL-safe base64.
 
 		// Send via Gmail API. Use the base class's make_request() so the
 		// request/response are captured into $this->last_debug — without that,

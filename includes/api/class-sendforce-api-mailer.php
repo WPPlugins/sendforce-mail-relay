@@ -136,6 +136,222 @@ abstract class SendForce_API_Mailer {
 	}
 
 	/**
+	 * RFC 2047 encode a header value if it contains non-ASCII characters.
+	 * Required for headers that may contain UTF-8 like Subject and From-name.
+	 * Returns the value as-is when it's pure ASCII so headers stay readable
+	 * for the common case.
+	 *
+	 * @param string $value Raw header value.
+	 * @return string Either the original value or `=?UTF-8?B?<base64>?=`.
+	 */
+	protected function encode_header( $value ) {
+		$value = (string) $value;
+		if ( '' === $value ) {
+			return '';
+		}
+		// Any byte >= 0x80 means non-ASCII. mb_check_encoding could be used
+		// but a regex is faster and avoids the dependency.
+		if ( preg_match( '/[\x80-\xFF]/', $value ) ) {
+			return '=?UTF-8?B?' . base64_encode( $value ) . '?='; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- RFC 2047 mandates base64.
+		}
+		return $value;
+	}
+
+	/**
+	 * Best-effort HTML → plain text conversion for the multipart/alternative
+	 * text/plain part. Not a full Markdown-style render — just preserves
+	 * paragraph and line-break structure so plain-text clients show
+	 * something readable rather than the user's whole HTML markup.
+	 *
+	 * @param string $html HTML body.
+	 * @return string Plain-text approximation.
+	 */
+	protected function html_to_plain( $html ) {
+		$text = (string) $html;
+		// Insert newlines for common block elements so they survive tag-stripping.
+		$text = preg_replace( '#<br\s*/?>#i', "\n", $text );
+		$text = preg_replace( '#</p\s*>#i', "\n\n", $text );
+		$text = preg_replace( '#</li\s*>#i', "\n", $text );
+		$text = preg_replace( '#</h[1-6]\s*>#i', "\n\n", $text );
+		// Strip remaining tags (also drops <script> / <style> contents).
+		// IMPORTANT: pass false for $remove_breaks — passing true collapses
+		// every whitespace run (including the \n\n we just inserted for
+		// paragraph breaks) into a single space, defeating the purpose.
+		$text = wp_strip_all_tags( $text, false );
+		// Decode entities so &amp; → & etc.
+		$text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		// Collapse 3+ newlines to 2.
+		$text = preg_replace( "/\n{3,}/", "\n\n", $text );
+		return trim( $text );
+	}
+
+	/**
+	 * Build a single MIME body part (Content-Type + Content-Transfer-Encoding
+	 * headers + base64-encoded payload). Used by build_raw_mime() for both
+	 * the message body and attachment parts.
+	 *
+	 * @param string $content_type  e.g. "text/html; charset=UTF-8".
+	 * @param string $payload       Raw bytes (will be base64-encoded).
+	 * @param array  $extra_headers Additional headers as ['Header-Name' => 'value'].
+	 * @return string MIME part text (no leading boundary line).
+	 */
+	private function mime_part( $content_type, $payload, $extra_headers = array() ) {
+		$out  = 'Content-Type: ' . $content_type . "\r\n";
+		$out .= "Content-Transfer-Encoding: base64\r\n";
+		foreach ( $extra_headers as $hname => $hvalue ) {
+			$out .= $hname . ': ' . $hvalue . "\r\n";
+		}
+		$out .= "\r\n";
+		$out .= chunk_split( base64_encode( (string) $payload ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- base64 transfer encoding required by MIME.
+		return $out;
+	}
+
+	/**
+	 * Build an attachment MIME part from a file path. Skips non-existent or
+	 * unreadable files silently — wp_mail() does the same.
+	 *
+	 * @param string $path Absolute file path.
+	 * @return string|null MIME part, or null when file is unreadable.
+	 */
+	private function attachment_part( $path ) {
+		if ( ! is_readable( $path ) ) {
+			return null;
+		}
+		$filename = basename( $path );
+		$ftype    = wp_check_filetype( $filename );
+		$mime     = ! empty( $ftype['type'] ) ? $ftype['type'] : 'application/octet-stream';
+		$bytes    = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( false === $bytes ) {
+			return null;
+		}
+		return $this->mime_part(
+			$mime . '; name="' . $filename . '"',
+			$bytes,
+			array( 'Content-Disposition' => 'attachment; filename="' . $filename . '"' )
+		);
+	}
+
+	/**
+	 * Build a raw RFC 2822 message suitable for providers that require it
+	 * (Amazon SES SendEmail with Raw content, Gmail API users.messages.send).
+	 *
+	 * Handles:
+	 *  - RFC 2047 encoding of Subject and From-name when they contain UTF-8
+	 *  - multipart/alternative when the message is HTML and the
+	 *    `multipart_text` setting is enabled (auto-derives a text/plain
+	 *    fallback via html_to_plain())
+	 *  - multipart/mixed wrapping when there are attachments
+	 *  - Bcc inclusion controlled per-provider (SES handles Bcc via the
+	 *    Destination API field, so Bcc must NOT appear in the MIME headers;
+	 *    Gmail extracts Bcc from the raw MIME, so it must appear there).
+	 *
+	 * @param array $args {
+	 *   @type string $from_email
+	 *   @type string $from_name
+	 *   @type array  $to            Recipient email addresses.
+	 *   @type array  $cc            Optional.
+	 *   @type array  $bcc           Optional.
+	 *   @type string $reply_to      Optional.
+	 *   @type string $subject
+	 *   @type string $message       Body text or HTML.
+	 *   @type string $content_type  'text/html' | 'text/plain'.
+	 *   @type array  $attachments   Optional file paths.
+	 *   @type bool   $include_bcc   Whether to include Bcc: header (default true).
+	 * }
+	 * @return string Full raw RFC 2822 message including headers.
+	 */
+	protected function build_raw_mime( $args ) {
+		$args = array_merge(
+			array(
+				'from_email'   => '',
+				'from_name'    => '',
+				'to'           => array(),
+				'cc'           => array(),
+				'bcc'          => array(),
+				'reply_to'     => '',
+				'subject'      => '',
+				'message'      => '',
+				'content_type' => 'text/plain',
+				'attachments'  => array(),
+				'include_bcc'  => true,
+			),
+			$args
+		);
+
+		$is_html         = 'text/html' === $args['content_type'];
+		$multipart_alt   = $is_html && ! empty( $this->settings['multipart_text'] );
+		$has_attachments = ! empty( $args['attachments'] );
+
+		// ---- Top-level headers (everything except Content-Type) ----
+		$from_name = $this->encode_header( (string) $args['from_name'] );
+		$from      = $from_name ? ( $from_name . ' <' . $args['from_email'] . '>' ) : $args['from_email'];
+
+		$headers  = 'From: ' . $from . "\r\n";
+		$headers .= 'To: ' . implode( ', ', $args['to'] ) . "\r\n";
+		if ( ! empty( $args['cc'] ) ) {
+			$headers .= 'Cc: ' . implode( ', ', $args['cc'] ) . "\r\n";
+		}
+		if ( $args['include_bcc'] && ! empty( $args['bcc'] ) ) {
+			$headers .= 'Bcc: ' . implode( ', ', $args['bcc'] ) . "\r\n";
+		}
+		if ( ! empty( $args['reply_to'] ) ) {
+			$headers .= 'Reply-To: ' . $args['reply_to'] . "\r\n";
+		}
+		$headers .= 'Subject: ' . $this->encode_header( (string) $args['subject'] ) . "\r\n";
+		$headers .= "MIME-Version: 1.0\r\n";
+
+		// ---- Body assembly ----
+		$mixed_boundary = '----=_SF_mix_' . wp_generate_password( 16, false, false );
+		$alt_boundary   = '----=_SF_alt_' . wp_generate_password( 16, false, false );
+
+		// Helper: build the "message body" section (either single part or
+		// multipart/alternative if multipart_text is on).
+		$build_message_section = function () use ( $args, $is_html, $multipart_alt, $alt_boundary ) {
+			if ( $multipart_alt ) {
+				$plain = $this->html_to_plain( $args['message'] );
+				$out   = "--{$alt_boundary}\r\n";
+				$out  .= $this->mime_part( 'text/plain; charset=UTF-8', $plain );
+				$out  .= "\r\n--{$alt_boundary}\r\n";
+				$out  .= $this->mime_part( 'text/html; charset=UTF-8', $args['message'] );
+				$out  .= "\r\n--{$alt_boundary}--\r\n";
+				return array(
+					'headers' => 'Content-Type: multipart/alternative; boundary="' . $alt_boundary . '"' . "\r\n",
+					'body'    => $out,
+				);
+			}
+			$type = $is_html ? 'text/html; charset=UTF-8' : 'text/plain; charset=UTF-8';
+			return array(
+				'headers' => 'Content-Type: ' . $type . "\r\nContent-Transfer-Encoding: base64\r\n",
+				'body'    => chunk_split( base64_encode( (string) $args['message'] ) ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- base64 transfer encoding required by MIME.
+			);
+		};
+
+		if ( $has_attachments ) {
+			// multipart/mixed wraps the message section + each attachment.
+			$msg_section = $build_message_section();
+			$headers    .= 'Content-Type: multipart/mixed; boundary="' . $mixed_boundary . '"' . "\r\n";
+
+			$body  = "\r\n--{$mixed_boundary}\r\n";
+			$body .= $msg_section['headers'] . "\r\n" . $msg_section['body'];
+
+			foreach ( $args['attachments'] as $att ) {
+				$apart = $this->attachment_part( $att );
+				if ( null === $apart ) {
+					continue;
+				}
+				$body .= "\r\n--{$mixed_boundary}\r\n";
+				$body .= $apart;
+			}
+			$body .= "\r\n--{$mixed_boundary}--\r\n";
+			return $headers . $body;
+		}
+
+		$msg_section = $build_message_section();
+		$headers    .= $msg_section['headers'];
+		return $headers . "\r\n" . $msg_section['body'];
+	}
+
+	/**
 	 * Parse headers into an associative array.
 	 *
 	 * @param string|array $headers Raw headers.

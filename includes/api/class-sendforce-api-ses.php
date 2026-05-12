@@ -41,26 +41,25 @@ class SendForce_API_SES extends SendForce_API_Mailer {
 		$all_cc  = ! empty( $parsed['cc'] ) ? $parsed['cc'] : array();
 		$all_bcc = ! empty( $parsed['bcc'] ) ? $parsed['bcc'] : array();
 
-		// Build raw email (BCC intentionally omitted from MIME headers).
-		$content_type = 'text/html' === $parsed['content_type'] ? 'text/html' : 'text/plain';
-		$from         = $this->get_from_name() . ' <' . $this->get_from_email() . '>';
-
-		$raw = "From: {$from}\r\n";
-		$raw .= 'To: ' . implode( ', ', $recipients ) . "\r\n";
-
-		if ( ! empty( $all_cc ) ) {
-			$raw .= 'Cc: ' . implode( ', ', $all_cc ) . "\r\n";
-		}
-		if ( ! empty( $parsed['reply_to'] ) ) {
-			$raw .= "Reply-To: {$parsed['reply_to']}\r\n";
-		}
-
-		$raw .= "Subject: {$subject}\r\n";
-		$raw .= "MIME-Version: 1.0\r\n";
-		$raw .= "Content-Type: {$content_type}; charset=UTF-8\r\n";
-		$raw .= "Content-Transfer-Encoding: base64\r\n";
-		$raw .= "\r\n";
-		$raw .= chunk_split( base64_encode( $message ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+		// Build raw RFC 2822 message via the shared helper. Bcc is OMITTED
+		// from the MIME headers because SES handles Bcc delivery via the
+		// Destination.BccAddresses API field below — including it twice
+		// would expose Bcc addresses to other recipients.
+		$raw = $this->build_raw_mime(
+			array(
+				'from_email'   => $this->get_from_email(),
+				'from_name'    => $this->get_from_name(),
+				'to'           => $recipients,
+				'cc'           => $all_cc,
+				'bcc'          => $all_bcc,
+				'reply_to'     => $parsed['reply_to'],
+				'subject'      => $subject,
+				'message'      => $message,
+				'content_type' => $parsed['content_type'],
+				'attachments'  => is_array( $attachments ) ? $attachments : array(),
+				'include_bcc'  => false,
+			)
+		);
 
 		// AWS SES v2 SendEmail API.
 		$host      = "email.{$region}.amazonaws.com";
