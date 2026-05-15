@@ -34,6 +34,10 @@ class SendForce_API_SMTP2GO extends SendForce_API_Mailer {
 
 		if ( 'text/html' === $parsed['content_type'] ) {
 			$body['html_body'] = $message;
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$body['text_body'] = $plain_alt;
+			}
 		} else {
 			$body['text_body'] = $message;
 		}
@@ -51,6 +55,21 @@ class SendForce_API_SMTP2GO extends SendForce_API_Mailer {
 					'header' => 'Reply-To',
 					'value'  => $parsed['reply_to'],
 				),
+			);
+		}
+
+		// SMTP2GO attachments[]: {filename, fileblob (base64), mimetype}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'filename' => $a['filename'],
+						'fileblob' => $a['content_b64'],
+						'mimetype' => $a['mime'],
+					);
+				},
+				$prepared
 			);
 		}
 

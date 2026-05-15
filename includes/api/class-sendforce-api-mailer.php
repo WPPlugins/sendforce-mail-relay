@@ -136,6 +136,141 @@ abstract class SendForce_API_Mailer {
 	}
 
 	/**
+	 * Prepare attachment files into a normalized array each provider can map
+	 * to its own JSON schema. Reads each path off disk, base64-encodes it,
+	 * looks up its MIME type, and returns the safe-to-serialize structure.
+	 *
+	 * Unreadable / missing files are skipped silently — wp_mail()'s own
+	 * attachment handling does the same so we match that behaviour.
+	 *
+	 * @param array $attachments List of absolute file paths from wp_mail().
+	 * @return array Each entry: [
+	 *     'filename'      => 'invoice.pdf',
+	 *     'content_b64'   => '<base64 with no line breaks>',
+	 *     'mime'          => 'application/pdf',
+	 *     'size'          => 12345,  // bytes
+	 * ]
+	 */
+	protected function prepare_attachments( $attachments ) {
+		if ( empty( $attachments ) || ! is_array( $attachments ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $attachments as $path ) {
+			if ( ! is_string( $path ) || ! is_readable( $path ) ) {
+				continue;
+			}
+			$bytes = @file_get_contents( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors,WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- @ to skip unreadable files cleanly.
+			if ( false === $bytes ) {
+				continue;
+			}
+			$filename = basename( $path );
+			$ftype    = wp_check_filetype( $filename );
+			$mime     = ! empty( $ftype['type'] ) ? $ftype['type'] : 'application/octet-stream';
+			$out[]    = array(
+				'filename'    => $filename,
+				'content_b64' => base64_encode( $bytes ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- API providers require base64.
+				'mime'        => $mime,
+				'size'        => strlen( $bytes ),
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Prepare attachments with raw bytes (no base64) for providers that need
+	 * multipart/form-data uploads (e.g. Mailgun /messages endpoint).
+	 *
+	 * @param array $attachments File paths.
+	 * @return array Each entry: ['filename' => x, 'raw' => bytes, 'mime' => z].
+	 */
+	protected function prepare_attachments_raw( $attachments ) {
+		if ( empty( $attachments ) || ! is_array( $attachments ) ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $attachments as $path ) {
+			if ( ! is_string( $path ) || ! is_readable( $path ) ) {
+				continue;
+			}
+			$bytes = @file_get_contents( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors,WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			if ( false === $bytes ) {
+				continue;
+			}
+			$filename = basename( $path );
+			$ftype    = wp_check_filetype( $filename );
+			$out[]    = array(
+				'filename' => $filename,
+				'raw'      => $bytes,
+				'mime'     => ! empty( $ftype['type'] ) ? $ftype['type'] : 'application/octet-stream',
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Build a multipart/form-data request body for providers like Mailgun that
+	 * require it for attachments. Returns [body, content_type] so the caller
+	 * can pass them to make_request() / wp_remote_post().
+	 *
+	 * @param array $fields Scalar form fields, or arrays (e.g. multiple 'to'
+	 *                      values get one part each).
+	 * @param array $files  Files as returned by prepare_attachments_raw().
+	 *                      Each rendered as a part with field name "attachment"
+	 *                      (Mailgun convention — pass through as-is for other
+	 *                      providers using different field names).
+	 * @param string $file_field_name The form field name for files (default
+	 *                                "attachment" which Mailgun uses).
+	 * @return array ['body' => string, 'content_type' => string]
+	 */
+	protected function build_multipart_form_data( $fields, $files = array(), $file_field_name = 'attachment' ) {
+		$boundary = '----=_SFmpb_' . wp_generate_password( 16, false, false );
+		$body     = '';
+
+		foreach ( $fields as $name => $value ) {
+			$values = is_array( $value ) ? $value : array( $value );
+			foreach ( $values as $v ) {
+				$body .= "--{$boundary}\r\n";
+				$body .= 'Content-Disposition: form-data; name="' . $name . '"' . "\r\n\r\n";
+				$body .= (string) $v . "\r\n";
+			}
+		}
+
+		foreach ( $files as $f ) {
+			$body .= "--{$boundary}\r\n";
+			$body .= 'Content-Disposition: form-data; name="' . $file_field_name . '"; filename="' . $f['filename'] . '"' . "\r\n";
+			$body .= 'Content-Type: ' . $f['mime'] . "\r\n\r\n";
+			$body .= $f['raw'] . "\r\n";
+		}
+
+		$body .= "--{$boundary}--\r\n";
+
+		return array(
+			'body'         => $body,
+			'content_type' => 'multipart/form-data; boundary=' . $boundary,
+		);
+	}
+
+	/**
+	 * When multipart_text is on and the message is HTML, return the derived
+	 * plain-text alternative. Otherwise null. JSON-API providers that have
+	 * separate text/HTML body fields (SendGrid `content[]`, Postmark
+	 * `TextBody`+`HtmlBody`, Brevo `textContent`+`htmlContent`, Mailjet
+	 * `TextPart`+`HTMLPart`, etc.) call this to populate the text part.
+	 *
+	 * @param string $html_message HTML body of the message.
+	 * @param array  $parsed       parse_headers() output, used to detect HTML.
+	 * @return string|null Plain-text version, or null if not applicable.
+	 */
+	protected function get_plain_text_alt( $html_message, $parsed ) {
+		$is_html = isset( $parsed['content_type'] ) && 'text/html' === $parsed['content_type'];
+		if ( ! $is_html || empty( $this->settings['multipart_text'] ) ) {
+			return null;
+		}
+		return $this->html_to_plain( $html_message );
+	}
+
+	/**
 	 * RFC 2047 encode a header value if it contains non-ASCII characters.
 	 * Required for headers that may contain UTF-8 like Subject and From-name.
 	 * Returns the value as-is when it's pure ASCII so headers stay readable

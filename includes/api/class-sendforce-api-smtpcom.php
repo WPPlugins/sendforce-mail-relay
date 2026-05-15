@@ -43,11 +43,17 @@ class SendForce_API_SMTPcom extends SendForce_API_Mailer {
 			'body'     => array(),
 		);
 
-		if ( 'text/html' === $parsed['content_type'] ) {
-			$body['body']['parts'] = array( array( 'type' => 'text/html', 'content' => $message ) );
-		} else {
-			$body['body']['parts'] = array( array( 'type' => 'text/plain', 'content' => $message ) );
+		$parts     = array();
+		$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+		if ( null !== $plain_alt ) {
+			$parts[] = array( 'type' => 'text/plain', 'content' => $plain_alt );
 		}
+		if ( 'text/html' === $parsed['content_type'] ) {
+			$parts[] = array( 'type' => 'text/html', 'content' => $message );
+		} else {
+			$parts[] = array( 'type' => 'text/plain', 'content' => $message );
+		}
+		$body['body']['parts'] = $parts;
 
 		if ( ! empty( $parsed['cc'] ) ) {
 			$body['recipients']['cc'] = array_map( function ( $email ) {
@@ -63,6 +69,21 @@ class SendForce_API_SMTPcom extends SendForce_API_Mailer {
 
 		if ( ! empty( $parsed['reply_to'] ) ) {
 			$body['originator']['reply_to'] = array( 'address' => $parsed['reply_to'] );
+		}
+
+		// SMTP.com attachments — added as additional body parts with
+		// content_disposition: attachment.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			foreach ( $prepared as $a ) {
+				$body['body']['parts'][] = array(
+					'type'                 => $a['mime'],
+					'content'              => $a['content_b64'],
+					'encoding'             => 'base64',
+					'content_disposition'  => 'attachment',
+					'filename'             => $a['filename'],
+				);
+			}
 		}
 
 		$response = $this->make_request(

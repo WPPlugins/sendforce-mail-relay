@@ -40,6 +40,10 @@ class SendForce_API_Mailersend extends SendForce_API_Mailer {
 
 		if ( 'text/html' === $content_type ) {
 			$body['html'] = $message;
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$body['text'] = $plain_alt;
+			}
 		} else {
 			$body['text'] = $message;
 		}
@@ -58,6 +62,21 @@ class SendForce_API_Mailersend extends SendForce_API_Mailer {
 
 		if ( ! empty( $parsed['reply_to'] ) ) {
 			$body['reply_to'] = array( 'email' => $parsed['reply_to'] );
+		}
+
+		// MailerSend attachments[]: {content (base64), filename, disposition}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'content'     => $a['content_b64'],
+						'filename'    => $a['filename'],
+						'disposition' => 'attachment',
+					);
+				},
+				$prepared
+			);
 		}
 
 		$response = $this->make_request(

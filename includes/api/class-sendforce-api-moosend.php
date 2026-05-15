@@ -48,6 +48,24 @@ class SendForce_API_Moosend extends SendForce_API_Mailer {
 			$body['ReplyTo'] = $parsed['reply_to'];
 		}
 
+		// Moosend Attachments[]: {Name, Data (base64), ContentType}.
+		// Note: Moosend's transactional API has a single Content field so
+		// multipart_text (separate text + html) isn't representable in the
+		// JSON schema. Whatever Content type the user picked is what's sent.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['Attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'Name'        => $a['filename'],
+						'Data'        => $a['content_b64'],
+						'ContentType' => $a['mime'],
+					);
+				},
+				$prepared
+			);
+		}
+
 		$response = $this->make_request(
 			'https://api.moosend.com/v3/emails/send.json?apikey=' . rawurlencode( $this->get_api_key() ),
 			array( 'Content-Type' => 'application/json' ),

@@ -4890,3 +4890,172 @@ textarea.sendforce-textarea {
 	width: 12px;
 	height: 12px;
 }
+
+/* =========================================================
+   CHANGELOG (FAQ-style accordion inside the "What's New" tab)
+   ========================================================= */
+
+.sendforce-changelog-section {
+	margin-top: 32px;
+}
+
+.sendforce-changelog-accordion {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	background: #fff;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	overflow: hidden;
+	box-shadow: 0 1px 2px rgba(0,0,0,.03);
+}
+
+.sendforce-changelog-item {
+	border-bottom: 1px solid #f1f5f9;
+}
+
+.sendforce-changelog-item:last-child {
+	border-bottom: none;
+}
+
+/* Native <details>/<summary> accordion. Hide the default disclosure marker. */
+.sendforce-changelog-summary {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 14px 18px;
+	cursor: pointer;
+	user-select: none;
+	list-style: none;
+	font-size: 14px;
+	color: #1d2327;
+	transition: background-color .12s ease;
+}
+
+.sendforce-changelog-summary::-webkit-details-marker { display: none; }
+.sendforce-changelog-summary::marker { content: ''; }
+
+.sendforce-changelog-summary:hover {
+	background: #f8fafc;
+}
+
+.sendforce-changelog-summary:focus-visible {
+	outline: 2px solid #2271b1;
+	outline-offset: -2px;
+}
+
+.sendforce-changelog-summary-chevron {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	color: #64748b;
+	transition: transform .15s ease;
+}
+
+.sendforce-changelog-item[open] > .sendforce-changelog-summary .sendforce-changelog-summary-chevron {
+	transform: rotate(90deg);
+}
+
+.sendforce-changelog-summary-version {
+	font-weight: 700;
+	font-size: 14px;
+	color: #1d2327;
+	min-width: 70px;
+}
+
+.sendforce-changelog-summary-count {
+	margin-left: auto;
+	color: #64748b;
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.sendforce-changelog-current-badge {
+	display: inline-flex;
+	align-items: center;
+	background: #10b981;
+	color: #fff;
+	font-size: 10px;
+	font-weight: 700;
+	padding: 2px 8px;
+	border-radius: 999px;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+}
+
+.sendforce-changelog-item--current {
+	background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 100%);
+}
+
+.sendforce-changelog-item--current > .sendforce-changelog-summary {
+	border-left: 3px solid #10b981;
+	padding-left: 15px;
+}
+
+.sendforce-changelog-bullets {
+	margin: 0;
+	padding: 0 18px 14px 50px;
+	list-style: none;
+}
+
+.sendforce-changelog-bullets li {
+	position: relative;
+	padding: 6px 0 6px 16px;
+	color: #50575e;
+	line-height: 1.6;
+	font-size: 13.5px;
+}
+
+.sendforce-changelog-bullets li::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 14px;
+	width: 5px;
+	height: 5px;
+	background: #94a3b8;
+	border-radius: 50%;
+}
+
+.sendforce-changelog-item--current .sendforce-changelog-bullets li::before {
+	background: #10b981;
+}
+
+.sendforce-changelog-bullets code {
+	background: #f1f5f9;
+	color: #be185d;
+	padding: 1px 6px;
+	border-radius: 4px;
+	font-size: 12px;
+	font-family: SFMono-Regular, Consolas, monospace;
+}
+
+.sendforce-changelog-bullets strong {
+	color: #1d2327;
+	font-weight: 600;
+}
+
+.sendforce-changelog-footnote {
+	margin: 14px 0 0;
+	font-size: 13px;
+	text-align: right;
+}
+
+.sendforce-changelog-footnote a {
+	color: #64748b;
+	text-decoration: none;
+}
+
+.sendforce-changelog-footnote a:hover {
+	color: #2271b1;
+	text-decoration: underline;
+}
+
+.sendforce-changelog-footnote .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	vertical-align: text-bottom;
+	margin-left: 2px;
+}

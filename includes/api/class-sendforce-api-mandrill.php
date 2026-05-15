@@ -64,6 +64,10 @@ class SendForce_API_Mandrill extends SendForce_API_Mailer {
 
 		if ( 'text/html' === $content_type ) {
 			$msg['html'] = $message;
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$msg['text'] = $plain_alt;
+			}
 		} else {
 			$msg['text'] = $message;
 		}
@@ -71,6 +75,21 @@ class SendForce_API_Mandrill extends SendForce_API_Mailer {
 		if ( ! empty( $parsed['reply_to'] ) ) {
 			$msg['headers'] = array(
 				'Reply-To' => $parsed['reply_to'],
+			);
+		}
+
+		// Mandrill attachments[]: {type, name, content (base64)}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$msg['attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'type'    => $a['mime'],
+						'name'    => $a['filename'],
+						'content' => $a['content_b64'],
+					);
+				},
+				$prepared
 			);
 		}
 

@@ -22,7 +22,7 @@ class SendForce_Admin {
 	 *
 	 * @var array
 	 */
-	private $tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming' );
+	private $tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming', 'changelog' );
 
 	/**
 	 * Known conflicting SMTP/mail plugins: [ plugin-file => display-name ]
@@ -88,6 +88,7 @@ class SendForce_Admin {
 		add_action( 'wp_ajax_sendforce_test_route', array( $this, 'ajax_test_route' ) );
 		add_action( 'wp_ajax_sendforce_toggle_routing', array( $this, 'ajax_toggle_routing' ) );
 		add_action( 'wp_ajax_sendforce_cleanup_logs_now', array( $this, 'ajax_cleanup_logs_now' ) );
+		add_action( 'wp_ajax_sendforce_process_queue_now', array( $this, 'ajax_process_queue_now' ) );
 
 		// admin-post handlers (file download).
 		add_action( 'admin_post_sendforce_export_logs', array( $this, 'handle_export_logs' ) );
@@ -1089,6 +1090,17 @@ class SendForce_Admin {
 		};
 		add_action( 'wp_mail_failed', $fail_callback );
 
+		// Bypass the queue for test sends — the user clicked "Send Test" and
+		// expects immediate feedback. With queue mode on, intercept_mail
+		// would queue the test and return true (looks successful), but the
+		// actual delivery wouldn't happen until the next cron run, which is
+		// misleading. The one-shot bypass flag tells the queue interceptor
+		// to skip this call. It auto-resets after the first wp_mail() call,
+		// so we don't need to remember to clear it.
+		if ( class_exists( 'SendForce_Queue' ) ) {
+			SendForce_Queue::$bypass_once = true;
+		}
+
 		// Send via wp_mail so our phpmailer_init hook configures SMTP.
 		$sent = wp_mail( $to, $subject, $message );
 
@@ -1889,6 +1901,56 @@ class SendForce_Admin {
 					/* translators: %d: number of deleted log rows */
 					_n( 'Removed %d old log entry.', 'Removed %d old log entries.', $deleted, 'sendforce-mail-relay' ),
 					$deleted
+				),
+			)
+		);
+	}
+
+	/**
+	 * AJAX: trigger the email queue processor on demand. Same handler the
+	 * cron event runs, but invoked synchronously from a click on the Queue
+	 * tab so users don't have to wait up to 5 minutes for WP-Cron.
+	 */
+	public function ajax_process_queue_now() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission.', 'sendforce-mail-relay' ) ) );
+			return;
+		}
+
+		$settings = get_option( 'sendforce_settings', array() );
+		if ( empty( $settings['queue_enabled'] ) ) {
+			wp_send_json_error(
+				array(
+					'message' => __( 'Email queue is disabled. Enable it in Settings → Email Queue first.', 'sendforce-mail-relay' ),
+				)
+			);
+			return;
+		}
+
+		// Run the same processor the cron event uses. process_queue() already
+		// has its own re-entrancy guard via self::$processing, so this is
+		// safe to call while a cron run might also be active.
+		$queue = new SendForce_Queue();
+
+		$before_stats = SendForce_Queue::get_stats();
+		$queue->process_queue();
+		$after_stats  = SendForce_Queue::get_stats();
+
+		$sent_count   = max( 0, $after_stats['sent']   - $before_stats['sent'] );
+		$failed_count = max( 0, $after_stats['failed'] - $before_stats['failed'] );
+
+		wp_send_json_success(
+			array(
+				'sent'   => $sent_count,
+				'failed' => $failed_count,
+				'stats'  => $after_stats,
+				'message' => sprintf(
+					/* translators: 1: sent count, 2: failed count */
+					__( 'Queue processed. Sent: %1$d. Newly failed: %2$d.', 'sendforce-mail-relay' ),
+					$sent_count,
+					$failed_count
 				),
 			)
 		);

@@ -25,6 +25,18 @@ class SendForce_Queue {
 	private static $processing = false;
 
 	/**
+	 * One-shot bypass flag. Set to true to make the next intercepted
+	 * wp_mail() call skip the queue and send synchronously. Used by the
+	 * "Send Test" handler (which needs immediate delivery for UX) and any
+	 * other admin tool that wants to bypass queuing. The flag is consumed
+	 * (auto-reset to false) on first use, so callers don't have to remember
+	 * to clear it after their wp_mail() call.
+	 *
+	 * @var bool
+	 */
+	public static $bypass_once = false;
+
+	/**
 	 * Initialize queue hooks.
 	 */
 	public function init() {
@@ -48,6 +60,14 @@ class SendForce_Queue {
 	public function intercept_mail( $return, $atts ) {
 		// Don't intercept if we're processing the queue.
 		if ( self::$processing ) {
+			return null;
+		}
+
+		// One-shot bypass — used by the "Send Test" handler and similar admin
+		// tools that need synchronous delivery. The flag is consumed here so
+		// the caller doesn't have to remember to reset it.
+		if ( self::$bypass_once ) {
+			self::$bypass_once = false;
 			return null;
 		}
 
@@ -182,6 +202,20 @@ class SendForce_Queue {
 			// Parse headers back into array.
 			$headers = ! empty( $email->headers ) ? explode( "\n", $email->headers ) : array();
 
+			// Capture the real failure reason from wp_mail_failed so we can
+			// store the provider's actual error (e.g. "AADSTS… token expired",
+			// "MailFromDomainNotVerified", "Domain not found") in the queue
+			// row instead of a generic "Failed to send email" message. Without
+			// this, users on the Queue tab see only the generic string and
+			// can't tell whether retrying will help.
+			$captured_error = '';
+			$capture_cb     = function ( $wp_error ) use ( &$captured_error ) {
+				if ( is_wp_error( $wp_error ) ) {
+					$captured_error = $wp_error->get_error_message();
+				}
+			};
+			add_action( 'wp_mail_failed', $capture_cb );
+
 			// Send the email.
 			$sent = wp_mail(
 				$email->to_email,
@@ -191,6 +225,8 @@ class SendForce_Queue {
 				$attachments
 			);
 
+			remove_action( 'wp_mail_failed', $capture_cb );
+
 			$attempts = absint( $email->attempts ) + 1;
 
 			if ( $sent ) {
@@ -199,9 +235,10 @@ class SendForce_Queue {
 					array(
 						'status'   => 'sent',
 						'attempts' => $attempts,
+						'error'    => '', // Clear any previous-attempt error.
 					),
 					array( 'id' => $email->id ),
-					array( '%s', '%d' ),
+					array( '%s', '%d', '%s' ),
 					array( '%d' )
 				);
 			} else {
@@ -211,13 +248,19 @@ class SendForce_Queue {
 
 				$new_status = $attempts >= absint( $email->max_attempts ) ? 'failed' : 'queued';
 
+				// Use the captured error when available, otherwise the previous
+				// generic message — so callers always see SOMETHING actionable.
+				$error_msg = '' !== $captured_error
+					? wp_strip_all_tags( $captured_error )
+					: __( 'Failed to send email (no provider error captured).', 'sendforce-mail-relay' );
+
 				$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 					$wpdb->prefix . 'sendforce_queue',
 					array(
 						'status'        => $new_status,
 						'attempts'      => $attempts,
 						'next_retry_at' => $next_retry_at,
-						'error'         => __( 'Failed to send email.', 'sendforce-mail-relay' ),
+						'error'         => mb_strimwidth( $error_msg, 0, 2000, '…' ),
 					),
 					array( 'id' => $email->id ),
 					array( '%s', '%d', '%s', '%s' ),

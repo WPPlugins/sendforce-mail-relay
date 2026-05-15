@@ -31,44 +31,61 @@ class SendForce_API_Mailgun extends SendForce_API_Mailer {
 			return false;
 		}
 
-		$body = array(
+		$fields = array(
 			'from'    => $this->get_from_name() . ' <' . $this->get_from_email() . '>',
 			'to'      => implode( ', ', $recipients ),
 			'subject' => $subject,
 		);
 
 		if ( 'text/html' === $parsed['content_type'] ) {
-			$body['html'] = $message;
+			$fields['html'] = $message;
+			// multipart_text: Mailgun accepts both html + text in the same
+			// request and adds them as multipart/alternative on the wire.
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$fields['text'] = $plain_alt;
+			}
 		} else {
-			$body['text'] = $message;
+			$fields['text'] = $message;
 		}
 
 		if ( ! empty( $parsed['cc'] ) ) {
-			$body['cc'] = implode( ', ', $parsed['cc'] );
+			$fields['cc'] = implode( ', ', $parsed['cc'] );
 		}
 		if ( ! empty( $parsed['bcc'] ) ) {
-			$body['bcc'] = implode( ', ', $parsed['bcc'] );
+			$fields['bcc'] = implode( ', ', $parsed['bcc'] );
 		}
 		if ( ! empty( $parsed['reply_to'] ) ) {
-			$body['h:Reply-To'] = $parsed['reply_to'];
+			$fields['h:Reply-To'] = $parsed['reply_to'];
 		}
 
-		// Use make_request() so the request/response are captured into
-		// $this->last_debug — without this, errors like "Domain not found",
-		// "Forbidden" (wrong region), or "freemail recipient unsupported"
-		// never surface to the user.
-		//
-		// Mailgun expects application/x-www-form-urlencoded, so pre-encode
-		// the body ourselves and pass as a string (make_request would
-		// JSON-encode an array, which Mailgun would reject).
-		$response = $this->make_request(
-			$base_url . '/v3/' . $domain . '/messages',
-			array(
-				'Authorization' => 'Basic ' . base64_encode( 'api:' . $this->get_api_key() ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
-				'Content-Type'  => 'application/x-www-form-urlencoded',
-			),
-			http_build_query( $body )
-		);
+		// Mailgun attachments require multipart/form-data — the JSON-style
+		// /messages endpoint doesn't accept base64 in form fields. When
+		// attachments are present we build a multipart/form-data body
+		// manually; otherwise we keep the simpler form-urlencoded path
+		// (faster, smaller request).
+		$files = $this->prepare_attachments_raw( $attachments );
+		if ( ! empty( $files ) ) {
+			$mp = $this->build_multipart_form_data( $fields, $files, 'attachment' );
+			$response = $this->make_request(
+				$base_url . '/v3/' . $domain . '/messages',
+				array(
+					'Authorization' => 'Basic ' . base64_encode( 'api:' . $this->get_api_key() ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+					'Content-Type'  => $mp['content_type'],
+				),
+				$mp['body']
+			);
+		} else {
+			// No attachments — keep the existing form-urlencoded path.
+			$response = $this->make_request(
+				$base_url . '/v3/' . $domain . '/messages',
+				array(
+					'Authorization' => 'Basic ' . base64_encode( 'api:' . $this->get_api_key() ), // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+					'Content-Type'  => 'application/x-www-form-urlencoded',
+				),
+				http_build_query( $fields )
+			);
+		}
 
 		return $this->is_success( $response );
 	}

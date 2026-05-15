@@ -46,6 +46,17 @@ class SendForce_API_Sendgrid extends SendForce_API_Mailer {
 
 		$content_type = 'text/html' === $parsed['content_type'] ? 'text/html' : 'text/plain';
 
+		// SendGrid's content[] array MUST list text/plain BEFORE text/html
+		// when both are present — that's the order specified in their API
+		// docs for multipart/alternative behaviour. If multipart_text is on
+		// and the message is HTML, prepend the derived plain-text version.
+		$content      = array();
+		$plain_alt    = $this->get_plain_text_alt( $message, $parsed );
+		if ( null !== $plain_alt ) {
+			$content[] = array( 'type' => 'text/plain', 'value' => $plain_alt );
+		}
+		$content[] = array( 'type' => $content_type, 'value' => $message );
+
 		$body = array(
 			'personalizations' => $personalizations,
 			'from'             => array(
@@ -53,16 +64,27 @@ class SendForce_API_Sendgrid extends SendForce_API_Mailer {
 				'name'  => $this->get_from_name(),
 			),
 			'subject'          => $subject,
-			'content'          => array(
-				array(
-					'type'  => $content_type,
-					'value' => $message,
-				),
-			),
+			'content'          => $content,
 		);
 
 		if ( ! empty( $parsed['reply_to'] ) ) {
 			$body['reply_to'] = array( 'email' => $parsed['reply_to'] );
+		}
+
+		// SendGrid attachments[]: {content (base64), filename, type, disposition}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'content'     => $a['content_b64'],
+						'filename'    => $a['filename'],
+						'type'        => $a['mime'],
+						'disposition' => 'attachment',
+					);
+				},
+				$prepared
+			);
 		}
 
 		$response = $this->make_request(

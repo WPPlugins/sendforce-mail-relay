@@ -27,12 +27,54 @@ $sendforce_total_pages = ceil( $sendforce_total / 20 );
 $sendforce_base_url    = admin_url( 'admin.php?page=sendforce-mail-relay&tab=queue' );
 ?>
 
+<?php
+$sendforce_queue_enabled = ! empty( get_option( 'sendforce_settings', array() )['queue_enabled'] );
+$sendforce_next_cron_ts  = wp_next_scheduled( 'sendforce_process_queue' );
+?>
 <div class="sendforce-page-header">
 	<div>
 		<h1><?php esc_html_e( 'Email Queue', 'sendforce-mail-relay' ); ?></h1>
 		<p class="sendforce-subtitle"><?php esc_html_e( 'Manage queued, processing, and failed emails', 'sendforce-mail-relay' ); ?></p>
 	</div>
+	<div class="sendforce-page-header-actions">
+		<?php if ( $sendforce_queue_enabled ) : ?>
+			<button
+				type="button"
+				class="sendforce-btn sendforce-btn-primary sendforce-btn-sm"
+				id="sendforce-queue-process-now"
+				<?php disabled( 0 === ( absint( $sendforce_stats['queued'] ) + absint( $sendforce_stats['processing'] ) ) ); ?>
+			>
+				<span class="dashicons dashicons-controls-play"></span>
+				<?php esc_html_e( 'Process Queue Now', 'sendforce-mail-relay' ); ?>
+			</button>
+		<?php endif; ?>
+	</div>
 </div>
+
+<?php if ( ! $sendforce_queue_enabled ) : ?>
+	<div class="notice notice-info inline" style="margin:0 0 16px;padding:10px 14px;">
+		<p style="margin:0;">
+			<?php
+			echo wp_kses_post( sprintf(
+				/* translators: %s: Settings tab URL */
+				__( 'The email queue is currently <strong>disabled</strong>. Outgoing emails are sent immediately. To enable queue mode, turn on <strong>Email Queue → Enable Email Queue</strong> in <a href="%s">Settings</a>.', 'sendforce-mail-relay' ),
+				esc_url( admin_url( 'admin.php?page=sendforce-mail-relay&tab=settings' ) )
+			) );
+			?>
+		</p>
+	</div>
+<?php elseif ( $sendforce_next_cron_ts ) : ?>
+	<p class="sendforce-text-muted" style="margin:0 0 12px;font-size:13px;">
+		<span class="dashicons dashicons-clock" style="font-size:14px;vertical-align:text-bottom;"></span>
+		<?php
+		echo esc_html( sprintf(
+			/* translators: %s: human-readable next-run time */
+			__( 'Next automatic run: %s (every 5 minutes via WP-Cron).', 'sendforce-mail-relay' ),
+			wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $sendforce_next_cron_ts )
+		) );
+		?>
+	</p>
+<?php endif; ?>
 
 <!-- Queue Stats -->
 <div class="sendforce-stats-grid sendforce-stats-sm">

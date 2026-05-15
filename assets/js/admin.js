@@ -1516,6 +1516,49 @@
 			}
 		})();
 
+		// Queue tab: "Process Queue Now" — runs the queue processor on demand
+		// instead of waiting for the next WP-Cron tick. Shares the same UX
+		// pattern as the Email Log "Clean Now" button below.
+		$( document ).on( 'click', '#sendforce-queue-process-now', function() {
+			var $btn = $( this );
+			if ( $btn.prop( 'disabled' ) ) {
+				return;
+			}
+			var originalHtml = $btn.html();
+			$btn.prop( 'disabled', true ).html( '<span class="dashicons dashicons-update sendforce-spin"></span> Processing...' );
+
+			$.post( sendForce.ajax_url, {
+				action: 'sendforce_process_queue_now',
+				nonce:  sendForce.nonce
+			}, function( response ) {
+				if ( response && response.success ) {
+					var msg = ( response.data && response.data.message ) || 'Queue processed.';
+					var $notice = $( '<div class="notice notice-success is-dismissible"><p>' + $( '<div>' ).text( msg ).html() + '</p></div>' );
+					$( '.wrap' ).first().prepend( $notice );
+					setTimeout( function() { window.location.reload(); }, 800 );
+				} else {
+					$btn.prop( 'disabled', false ).html( originalHtml );
+					var err = ( response && response.data && response.data.message ) || 'Queue processing failed.';
+					sfShowConfirmModal({
+						title:       'Queue processing failed',
+						message:     err,
+						confirmText: 'OK',
+						showIcon:    false,
+						onConfirm:   function() {}
+					});
+				}
+			}).fail( function() {
+				$btn.prop( 'disabled', false ).html( originalHtml );
+				sfShowConfirmModal({
+					title:       'Network error',
+					message:     'Could not reach the server. Please try again.',
+					confirmText: 'OK',
+					showIcon:    false,
+					onConfirm:   function() {}
+				});
+			});
+		});
+
 		// Email Log: "Clean Now" — runs the auto-clean immediately.
 		$( '#sendforce-cleanup-now' ).on( 'click', function() {
 			var $btn = $( this );

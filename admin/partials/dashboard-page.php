@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $sendforce_current_tab  = isset( $_GET['tab'] ) ? sanitize_text_field( wp_unslash( $_GET['tab'] ) ) : 'dashboard'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-$sendforce_allowed_tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming' );
+$sendforce_allowed_tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming', 'changelog' );
 if ( ! in_array( $sendforce_current_tab, $sendforce_allowed_tabs, true ) ) {
 	$sendforce_current_tab = 'dashboard';
 }
@@ -46,7 +46,7 @@ $sendforce_nav_items = array(
 		'icon'  => 'dashicons-bell',
 	),
 	'upcoming'   => array(
-		'label' => __( 'What\'s Next', 'sendforce-mail-relay' ),
+		'label' => __( 'What\'s New', 'sendforce-mail-relay' ),
 		'icon'  => 'dashicons-megaphone',
 	),
 );
@@ -105,6 +105,7 @@ $sendforce_nav_items = array(
 					include SENDFORCE_PLUGIN_DIR . 'admin/partials/tabs/routing-tab.php';
 					break;
 				case 'upcoming':
+				case 'changelog': // Back-compat: old direct URLs still resolve.
 					include SENDFORCE_PLUGIN_DIR . 'admin/partials/tabs/upcoming-tab.php';
 					break;
 default:

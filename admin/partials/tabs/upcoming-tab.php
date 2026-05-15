@@ -278,6 +278,74 @@ foreach ( $sendforce_roadmap as $sendforce_item ) {
 	</div>
 <?php endforeach; ?>
 
+<!-- Changelog (collapsible, FAQ-style accordion) -->
+<?php
+// Pull the changelog parser/renderer helper. The tab file is included from
+// dashboard-page.php so SENDFORCE_PLUGIN_DIR is available here.
+if ( ! function_exists( 'sendforce_parse_changelog' ) ) {
+	require_once SENDFORCE_PLUGIN_DIR . 'admin/partials/tabs/changelog-tab.php';
+}
+$sendforce_changelog_inline = sendforce_parse_changelog();
+?>
+<?php if ( ! empty( $sendforce_changelog_inline ) ) : ?>
+	<div class="sendforce-upcoming-section sendforce-changelog-section">
+		<div class="sendforce-upcoming-section-header">
+			<h2><?php esc_html_e( 'Changelog', 'sendforce-mail-relay' ); ?></h2>
+			<p class="sendforce-text-muted">
+				<?php
+				/* translators: %d: total number of release entries */
+				echo esc_html( sprintf(
+					_n( '%d release shipped so far. Click any version to see what changed.', '%d releases shipped so far. Click any version to see what changed.', count( $sendforce_changelog_inline ), 'sendforce-mail-relay' ),
+					count( $sendforce_changelog_inline )
+				) );
+				?>
+			</p>
+		</div>
+
+		<div class="sendforce-changelog-accordion">
+			<?php foreach ( $sendforce_changelog_inline as $sendforce_idx => $sendforce_release ) :
+				$sendforce_is_current = version_compare( $sendforce_release['version'], SENDFORCE_VERSION, '==' );
+				// Auto-open only the current installed version. Everything else
+				// stays collapsed for minimal vertical space — users click any
+				// version they want to read.
+				$sendforce_open_attr  = $sendforce_is_current ? ' open' : '';
+				?>
+				<details class="sendforce-changelog-item<?php echo $sendforce_is_current ? ' sendforce-changelog-item--current' : ''; ?>"<?php echo $sendforce_open_attr; ?>>
+					<summary class="sendforce-changelog-summary">
+						<span class="sendforce-changelog-summary-chevron" aria-hidden="true">
+							<span class="dashicons dashicons-arrow-right-alt2"></span>
+						</span>
+						<span class="sendforce-changelog-summary-version">v<?php echo esc_html( $sendforce_release['version'] ); ?></span>
+						<?php if ( $sendforce_is_current ) : ?>
+							<span class="sendforce-changelog-current-badge"><?php esc_html_e( 'Current', 'sendforce-mail-relay' ); ?></span>
+						<?php endif; ?>
+						<span class="sendforce-changelog-summary-count">
+							<?php
+							/* translators: %d: number of changes in this release */
+							echo esc_html( sprintf( _n( '%d change', '%d changes', count( $sendforce_release['bullets'] ), 'sendforce-mail-relay' ), count( $sendforce_release['bullets'] ) ) );
+							?>
+						</span>
+					</summary>
+					<?php if ( ! empty( $sendforce_release['bullets'] ) ) : ?>
+						<ul class="sendforce-changelog-bullets">
+							<?php foreach ( $sendforce_release['bullets'] as $sendforce_bullet ) : ?>
+								<li><?php echo sendforce_format_changelog_line( $sendforce_bullet ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- already passed through wp_kses_post. ?></li>
+							<?php endforeach; ?>
+						</ul>
+					<?php endif; ?>
+				</details>
+			<?php endforeach; ?>
+		</div>
+
+		<p class="sendforce-changelog-footnote">
+			<a href="https://wordpress.org/plugins/sendforce-mail-relay/#developers" target="_blank" rel="noopener noreferrer">
+				<?php esc_html_e( 'View full changelog on WordPress.org', 'sendforce-mail-relay' ); ?>
+				<span class="dashicons dashicons-external" aria-hidden="true"></span>
+			</a>
+		</p>
+	</div>
+<?php endif; ?>
+
 <!-- Footer: feedback CTA -->
 <div class="sendforce-card sendforce-upcoming-cta">
 	<div class="sendforce-upcoming-cta-inner">

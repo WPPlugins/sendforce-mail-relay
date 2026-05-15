@@ -43,6 +43,10 @@ class SendForce_API_Socketlabs extends SendForce_API_Mailer {
 
 		if ( 'text/html' === $parsed['content_type'] ) {
 			$msg['htmlBody'] = $message;
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$msg['textBody'] = $plain_alt;
+			}
 		} else {
 			$msg['textBody'] = $message;
 		}
@@ -61,6 +65,21 @@ class SendForce_API_Socketlabs extends SendForce_API_Mailer {
 
 		if ( ! empty( $parsed['reply_to'] ) ) {
 			$msg['replyTo'] = array( 'emailAddress' => $parsed['reply_to'] );
+		}
+
+		// SocketLabs attachments[]: {name, contentType, content (base64)}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$msg['attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'name'        => $a['filename'],
+						'contentType' => $a['mime'],
+						'content'     => $a['content_b64'],
+					);
+				},
+				$prepared
+			);
 		}
 
 		$body = array(

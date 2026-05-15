@@ -50,6 +50,11 @@ class SendForce_API_Mailjet extends SendForce_API_Mailer {
 
 		if ( 'text/html' === $content_type ) {
 			$msg['HTMLPart'] = $message;
+			// Mailjet accepts both HTMLPart + TextPart in the same message.
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$msg['TextPart'] = $plain_alt;
+			}
 		} else {
 			$msg['TextPart'] = $message;
 		}
@@ -68,6 +73,21 @@ class SendForce_API_Mailjet extends SendForce_API_Mailer {
 
 		if ( ! empty( $parsed['reply_to'] ) ) {
 			$msg['ReplyTo'] = array( 'Email' => $parsed['reply_to'] );
+		}
+
+		// Mailjet v3.1 Attachments[]: {ContentType, Filename, Base64Content}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$msg['Attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'ContentType'   => $a['mime'],
+						'Filename'      => $a['filename'],
+						'Base64Content' => $a['content_b64'],
+					);
+				},
+				$prepared
+			);
 		}
 
 		$body = array( 'Messages' => array( $msg ) );

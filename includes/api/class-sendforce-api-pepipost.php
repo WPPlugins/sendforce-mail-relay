@@ -43,6 +43,17 @@ class SendForce_API_Pepipost extends SendForce_API_Mailer {
 			}, $parsed['bcc'] );
 		}
 
+		// Build content[] — supports both text + html when multipart_text is on.
+		$content = array();
+		$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+		if ( null !== $plain_alt ) {
+			$content[] = array( 'type' => 'text', 'value' => $plain_alt );
+		}
+		$content[] = array(
+			'type'  => 'text/html' === $parsed['content_type'] ? 'html' : 'text',
+			'value' => $message,
+		);
+
 		$body = array(
 			'from'    => array(
 				'email' => $this->get_from_email(),
@@ -50,16 +61,25 @@ class SendForce_API_Pepipost extends SendForce_API_Mailer {
 			),
 			'subject' => $subject,
 			'personalizations' => array( $personalizations ),
-			'content' => array(
-				array(
-					'type'  => 'text/html' === $parsed['content_type'] ? 'html' : 'text',
-					'value' => $message,
-				),
-			),
+			'content' => $content,
 		);
 
 		if ( ! empty( $parsed['reply_to'] ) ) {
 			$body['reply_to'] = array( 'email' => $parsed['reply_to'] );
+		}
+
+		// Pepipost attachments[]: {content (base64), name}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'content' => $a['content_b64'],
+						'name'    => $a['filename'],
+					);
+				},
+				$prepared
+			);
 		}
 
 		$response = $this->make_request(

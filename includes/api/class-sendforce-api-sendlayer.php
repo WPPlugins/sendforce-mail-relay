@@ -39,11 +39,32 @@ class SendForce_API_Sendlayer extends SendForce_API_Mailer {
 		);
 
 		if ( 'text/html' === $content_type ) {
-			$body['ContentType']  = 'HTML';
-			$body['HTMLContent']  = $message;
+			$body['ContentType'] = 'HTML';
+			$body['HTMLContent'] = $message;
+			// SendLayer accepts a PlainContent alongside HTMLContent for
+			// multipart/alternative behaviour.
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$body['PlainContent'] = $plain_alt;
+			}
 		} else {
 			$body['ContentType']  = 'Text';
 			$body['PlainContent'] = $message;
+		}
+
+		// SendLayer Attachments[]: {Content (base64), Name, Type}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['Attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'Content' => $a['content_b64'],
+						'Name'    => $a['filename'],
+						'Type'    => $a['mime'],
+					);
+				},
+				$prepared
+			);
 		}
 
 		if ( ! empty( $parsed['cc'] ) ) {

@@ -37,8 +37,28 @@ class SendForce_API_Brevo extends SendForce_API_Mailer {
 
 		if ( 'text/html' === $parsed['content_type'] ) {
 			$body['htmlContent'] = $message;
+			// multipart_text: Brevo accepts both htmlContent + textContent in
+			// the same request; the recipient's client picks which to render.
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$body['textContent'] = $plain_alt;
+			}
 		} else {
 			$body['textContent'] = $message;
+		}
+
+		// Brevo attachment[]: {name, content (base64)}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['attachment'] = array_map(
+				function ( $a ) {
+					return array(
+						'name'    => $a['filename'],
+						'content' => $a['content_b64'],
+					);
+				},
+				$prepared
+			);
 		}
 
 		if ( ! empty( $parsed['cc'] ) ) {

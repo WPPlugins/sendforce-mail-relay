@@ -37,6 +37,10 @@ class SendForce_API_Resend extends SendForce_API_Mailer {
 
 		if ( 'text/html' === $content_type ) {
 			$body['html'] = $message;
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$body['text'] = $plain_alt;
+			}
 		} else {
 			$body['text'] = $message;
 		}
@@ -51,6 +55,21 @@ class SendForce_API_Resend extends SendForce_API_Mailer {
 
 		if ( ! empty( $parsed['reply_to'] ) ) {
 			$body['reply_to'] = $parsed['reply_to'];
+		}
+
+		// Resend attachments[]: {content (base64), filename}. Content can
+		// also be a URL via the `path` key, but we always have local bytes.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'content'  => $a['content_b64'],
+						'filename' => $a['filename'],
+					);
+				},
+				$prepared
+			);
 		}
 
 		// Resend requires a User-Agent header on all API requests.

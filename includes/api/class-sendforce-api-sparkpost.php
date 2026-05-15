@@ -59,6 +59,10 @@ class SendForce_API_Sparkpost extends SendForce_API_Mailer {
 
 		if ( 'text/html' === $parsed['content_type'] ) {
 			$content['html'] = $message;
+			$plain_alt = $this->get_plain_text_alt( $message, $parsed );
+			if ( null !== $plain_alt ) {
+				$content['text'] = $plain_alt;
+			}
 		} else {
 			$content['text'] = $message;
 		}
@@ -71,6 +75,21 @@ class SendForce_API_Sparkpost extends SendForce_API_Mailer {
 		if ( ! empty( $cc_addresses ) ) {
 			$content['headers'] = array(
 				'CC' => implode( ', ', $cc_addresses ),
+			);
+		}
+
+		// SparkPost attachments[]: {name, type, data (base64)}.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$content['attachments'] = array_map(
+				function ( $a ) {
+					return array(
+						'name' => $a['filename'],
+						'type' => $a['mime'],
+						'data' => $a['content_b64'],
+					);
+				},
+				$prepared
 			);
 		}
 
