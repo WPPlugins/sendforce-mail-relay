@@ -583,11 +583,23 @@ class SendForce_Admin {
 
 	/**
 	 * Handle form actions (bulk delete, queue actions).
+	 *
+	 * Both branches gate on `manage_options` in addition to the nonce check.
+	 * The nonce alone only proves the request originated from a logged-in
+	 * user with a valid session — it does NOT prove they have admin rights.
+	 * In practice the form/link that mints these nonces is rendered only on
+	 * pages already gated by `manage_options`, so a non-admin can't normally
+	 * obtain a valid nonce. The capability check here is defense-in-depth
+	 * and what WordPress.org's Plugin Check tool flags as required.
 	 */
 	public function handle_actions() {
 		// Log bulk delete.
 		if ( isset( $_POST['sendforce_log_action'] ) ) {
 			check_admin_referer( 'sendforce_log_bulk', 'sendforce_log_nonce' );
+
+			if ( ! current_user_can( 'manage_options' ) ) {
+				wp_die( esc_html__( 'You do not have permission to perform this action.', 'sendforce-mail-relay' ), '', array( 'response' => 403 ) );
+			}
 
 			$action = sanitize_text_field( wp_unslash( $_POST['sendforce_log_action'] ) );
 
@@ -605,6 +617,10 @@ class SendForce_Admin {
 
 			if ( $queue_id ) {
 				check_admin_referer( 'sendforce_queue_' . $action . '_' . $queue_id );
+
+				if ( ! current_user_can( 'manage_options' ) ) {
+					wp_die( esc_html__( 'You do not have permission to perform this action.', 'sendforce-mail-relay' ), '', array( 'response' => 403 ) );
+				}
 
 				if ( 'retry' === $action ) {
 					SendForce_Queue::retry_queue_item( $queue_id );

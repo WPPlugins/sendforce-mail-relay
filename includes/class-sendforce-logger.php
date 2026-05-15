@@ -111,9 +111,26 @@ class SendForce_Logger {
 			$headers = is_array( $mail_data['headers'] ) ? implode( "\n", $mail_data['headers'] ) : $mail_data['headers'];
 		}
 
+		// Store ONLY the filename basenames of attachments, never the full
+		// filesystem paths. Full paths in the log would leak the server's
+		// directory layout (`/var/www/site/wp-content/uploads/...`), shared-
+		// hosting usernames, and customer order IDs that appear in WooCommerce
+		// invoice filenames. Basenames give the same diagnostic value
+		// ("invoice.pdf was attached") with none of those leaks. Existing
+		// rows in the database from earlier versions retain their old format
+		// — only new entries from 1.0.27 onwards get basename-only.
 		$attachments = '';
 		if ( isset( $mail_data['attachments'] ) ) {
-			$attachments = is_array( $mail_data['attachments'] ) ? implode( ', ', $mail_data['attachments'] ) : $mail_data['attachments'];
+			$paths = is_array( $mail_data['attachments'] ) ? $mail_data['attachments'] : array( (string) $mail_data['attachments'] );
+			$names = array();
+			foreach ( $paths as $p ) {
+				$p = (string) $p;
+				if ( '' === $p ) {
+					continue;
+				}
+				$names[] = basename( $p );
+			}
+			$attachments = implode( ', ', $names );
 		}
 
 		// Optional debug payload forwarded by SendForce_Mailer::send_via_api()
