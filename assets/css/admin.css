@@ -5059,3 +5059,61 @@ textarea.sendforce-textarea {
 	vertical-align: text-bottom;
 	margin-left: 2px;
 }
+
+/* =========================================================
+   EMAIL TEST — Provider response panel (1.0.28)
+   Shows the raw HTTP body returned by the provider when a
+   test send fails. Lives under the banner, above the SMTP
+   debug log block.
+   ========================================================= */
+
+.sendforce-test-detail-wrap {
+	margin-top: 12px;
+	background: #fff;
+	border: 1px solid #fecaca;
+	border-radius: 6px;
+	overflow: hidden;
+}
+
+.sendforce-test-detail-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 12px;
+	background: #fef2f2;
+	color: #991b1b;
+	font-size: 13px;
+	font-weight: 600;
+	border-bottom: 1px solid #fecaca;
+}
+
+.sendforce-test-detail-header .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+}
+
+.sendforce-test-detail-copy {
+	margin-left: auto;
+}
+
+.sendforce-test-detail-copy .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	vertical-align: text-bottom;
+	margin-right: 2px;
+}
+
+.sendforce-test-detail-body {
+	margin: 0;
+	padding: 12px;
+	max-height: 320px;
+	overflow: auto;
+	font-family: SFMono-Regular, Consolas, monospace;
+	font-size: 12px;
+	color: #1d2327;
+	white-space: pre-wrap;
+	word-break: break-word;
+	background: #fff;
+}

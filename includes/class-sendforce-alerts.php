@@ -29,6 +29,17 @@ class SendForce_Alerts {
 	/**
 	 * Fired when wp_mail fails.
 	 *
+	 * Rate-limited per channel so a burst of failures (e.g. WooCommerce
+	 * batch order email run with an expired API key) doesn't spam every
+	 * enabled channel with hundreds of identical pings. Within a sliding
+	 * 5-minute window we send AT MOST one notification per channel; the
+	 * second-through-Nth failure increments an "additional failures"
+	 * counter that's appended to the next ping that goes out (so the user
+	 * still knows the volume, just in one message instead of N).
+	 *
+	 * Window length is filterable via `sendforce_alerts_throttle_seconds`
+	 * for sites that want different behaviour. Pass 0 to disable throttling.
+	 *
 	 * @param WP_Error $wp_error The error object.
 	 */
 	public function on_mail_failed( $wp_error ) {
@@ -39,19 +50,66 @@ class SendForce_Alerts {
 		$site_name     = get_bloginfo( 'name' );
 		$site_url      = get_bloginfo( 'url' );
 
-		$message = sprintf(
-			/* translators: 1: site name, 2: site URL, 3: line break, 4: error message */
-			__( '[SendForce Mail Relay] Email sending failed on %1$s (%2$s)%3$sError: %4$s', 'sendforce-mail-relay' ),
-			$site_name,
-			$site_url,
-			"\n",
-			$error_message
-		);
+		/**
+		 * Filter the throttle window length in seconds. Default 300 (5 min).
+		 * Set to 0 to disable throttling entirely (one alert per failure).
+		 *
+		 * @param int $seconds Throttle window in seconds.
+		 */
+		$throttle = (int) apply_filters( 'sendforce_alerts_throttle_seconds', 5 * MINUTE_IN_SECONDS );
 
 		foreach ( $channels as $channel => $channel_settings ) {
 			if ( empty( $channel_settings['enabled'] ) ) {
 				continue;
 			}
+
+			$message = sprintf(
+				/* translators: 1: site name, 2: site URL, 3: line break, 4: error message */
+				__( '[SendForce Mail Relay] Email sending failed on %1$s (%2$s)%3$sError: %4$s', 'sendforce-mail-relay' ),
+				$site_name,
+				$site_url,
+				"\n",
+				$error_message
+			);
+
+			if ( $throttle > 0 ) {
+				$state_key = 'sendforce_alert_throttle_' . sanitize_key( $channel );
+				$state     = get_transient( $state_key );
+
+				if ( is_array( $state ) && ! empty( $state['locked_until'] ) && $state['locked_until'] > time() ) {
+					// Inside the throttle window — increment the suppressed
+					// counter and skip sending. The next alert AFTER the
+					// window expires will surface this count to the user.
+					$state['suppressed'] = isset( $state['suppressed'] ) ? (int) $state['suppressed'] + 1 : 1;
+					$state['last_error'] = $error_message;
+					set_transient( $state_key, $state, $throttle * 2 );
+					continue;
+				}
+
+				// Outside the window (or first time): allowed to send. If
+				// there were suppressed alerts during the PREVIOUS window
+				// that we never told the user about, append a one-liner so
+				// the volume is visible.
+				$prev_suppressed = ( is_array( $state ) && ! empty( $state['suppressed'] ) ) ? (int) $state['suppressed'] : 0;
+				if ( $prev_suppressed > 0 ) {
+					$message .= "\n" . sprintf(
+						/* translators: %d: number of suppressed alerts */
+						_n( '(+%d additional failure was suppressed during the throttle window)', '(+%d additional failures were suppressed during the throttle window)', $prev_suppressed, 'sendforce-mail-relay' ),
+						$prev_suppressed
+					);
+				}
+
+				set_transient(
+					$state_key,
+					array(
+						'locked_until' => time() + $throttle,
+						'suppressed'   => 0,
+						'last_error'   => $error_message,
+					),
+					$throttle * 2
+				);
+			}
+
 			$this->notify_channel( $channel, $channel_settings, $message );
 		}
 	}

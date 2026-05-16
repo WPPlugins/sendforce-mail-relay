@@ -60,6 +60,8 @@ class SendForce_Admin {
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_init', array( $this, 'handle_actions' ) );
 		add_action( 'admin_notices', array( $this, 'show_conflict_notice' ) );
+		add_action( 'admin_notices', array( $this, 'show_update_welcome_notice' ) );
+		add_action( 'wp_ajax_sendforce_dismiss_update_welcome', array( $this, 'ajax_dismiss_update_welcome' ) );
 
 		// On SendForce's own admin screens, suppress every other plugin's
 		// admin notice — they clutter our settings, hurt our UX, and most are
@@ -315,6 +317,100 @@ class SendForce_Admin {
 
 		update_user_meta( $user_id, 'sendforce_conflict_dismissed', $dismissed );
 
+		wp_send_json_success();
+	}
+
+	/**
+	 * One-time "Welcome to v{X}.{Y}.{Z}" admin notice shown to admins after
+	 * the plugin updates to a new version. Links to the in-admin "What's New"
+	 * tab so users discover the new release's features without having to
+	 * visit WordPress.org. Dismissible per-user; doesn't show again for the
+	 * same version after dismissal.
+	 *
+	 * Stored as user-meta (per-admin) not site-option so each admin on a
+	 * multi-admin install sees the welcome once on their first visit after
+	 * the update. Auto-suppresses on activation (set during activator) so
+	 * fresh installs don't see "welcome to 1.0.X" when there's no prior
+	 * version to compare against.
+	 */
+	public function show_update_welcome_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		// Don't render on the SendForce tabs themselves — the "What's New"
+		// tab IS the destination, so we'd be telling users to go where they
+		// already are. The notice is for OTHER admin pages where they'd
+		// otherwise miss the update.
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && false !== strpos( (string) $screen->id, 'sendforce-mail-relay' ) ) {
+			return;
+		}
+
+		$user_id      = get_current_user_id();
+		$last_seen    = (string) get_user_meta( $user_id, 'sendforce_welcome_seen_version', true );
+		$current_ver  = SENDFORCE_VERSION;
+
+		// Hide notice when:
+		//  - user has already seen this exact version's welcome
+		//  - last_seen is empty AND this is the very first user-meta read
+		//    (treated as a fresh install rather than an upgrade — set the
+		//    flag silently so we don't pop a "welcome to vN" the first time
+		//    someone installs the plugin)
+		if ( '' === $last_seen ) {
+			update_user_meta( $user_id, 'sendforce_welcome_seen_version', $current_ver );
+			return;
+		}
+		if ( version_compare( $last_seen, $current_ver, '>=' ) ) {
+			return;
+		}
+
+		$whats_new_url = admin_url( 'admin.php?page=sendforce-mail-relay&tab=upcoming' );
+		?>
+		<div class="notice notice-success is-dismissible sendforce-welcome-notice" data-sendforce-version="<?php echo esc_attr( $current_ver ); ?>">
+			<p>
+				<strong>SendForce Mail Relay</strong>
+				<?php
+				/* translators: %s: plugin version, e.g. 1.0.28 */
+				printf( esc_html__( 'updated to v%s.', 'sendforce-mail-relay' ), esc_html( $current_ver ) );
+				?>
+				&nbsp;
+				<a href="<?php echo esc_url( $whats_new_url ); ?>" class="button button-small">
+					<?php esc_html_e( "See what's new", 'sendforce-mail-relay' ); ?>
+				</a>
+			</p>
+		</div>
+		<script>
+		( function () {
+			document.querySelectorAll( '.sendforce-welcome-notice' ).forEach( function ( el ) {
+				el.addEventListener( 'click', function ( e ) {
+					if ( ! e.target.classList.contains( 'notice-dismiss' ) ) return;
+					var v = el.getAttribute( 'data-sendforce-version' ) || '';
+					var fd = new FormData();
+					fd.append( 'action', 'sendforce_dismiss_update_welcome' );
+					fd.append( 'nonce',  '<?php echo esc_js( wp_create_nonce( 'sendforce_nonce' ) ); ?>' );
+					fd.append( 'version', v );
+					fetch( ajaxurl, { method: 'POST', credentials: 'same-origin', body: fd } );
+				}, false );
+			});
+		} )();
+		</script>
+		<?php
+	}
+
+	/**
+	 * AJAX: mark the current version's update-welcome notice as seen for
+	 * this user. Triggered by the WP-core dismiss "X" on the notice.
+	 */
+	public function ajax_dismiss_update_welcome() {
+		check_ajax_referer( 'sendforce_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error();
+		}
+		$version = sanitize_text_field( wp_unslash( $_POST['version'] ?? '' ) );
+		if ( '' === $version ) {
+			$version = SENDFORCE_VERSION;
+		}
+		update_user_meta( get_current_user_id(), 'sendforce_welcome_seen_version', $version );
 		wp_send_json_success();
 	}
 

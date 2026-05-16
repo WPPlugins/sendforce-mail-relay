@@ -144,6 +144,21 @@ $sendforce_provider_name = $sendforce_provider_data['label'] ?? 'Unknown';
 					<span class="sendforce-test-result-icon" id="sendforce_test_result_icon"></span>
 					<span id="sendforce_test_result_headline"></span>
 				</div>
+
+				<!-- Full API response panel — shown when the test failed and the
+				     provider returned an HTTP response body we can display. -->
+				<div class="sendforce-test-detail-wrap" id="sendforce_test_detail_wrap" style="display:none;">
+					<div class="sendforce-test-detail-header">
+						<span class="dashicons dashicons-warning"></span>
+						<span><?php esc_html_e( 'Provider response', 'sendforce-mail-relay' ); ?></span>
+						<button type="button" class="sendforce-btn sendforce-btn-xs sendforce-btn-outline sendforce-test-detail-copy" id="sendforce_test_detail_copy">
+							<span class="dashicons dashicons-clipboard"></span>
+							<?php esc_html_e( 'Copy', 'sendforce-mail-relay' ); ?>
+						</button>
+					</div>
+					<pre class="sendforce-test-detail-body" id="sendforce_test_detail_body"></pre>
+				</div>
+
 				<div class="sendforce-smtp-log-wrap" id="sendforce_smtp_log_wrap" style="display:none;">
 					<div class="sendforce-smtp-log-header">
 						<span class="dashicons dashicons-editor-code"></span>

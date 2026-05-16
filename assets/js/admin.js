@@ -805,6 +805,29 @@
 					smtpLog  = msg.substring( logIndex + 'SMTP Debug Log:'.length ).trim();
 				}
 
+				// Split the headline into a short summary + the full provider
+				// response body (when present) so the failed-send banner doesn't
+				// have to display a 600-char one-liner. Detection: anything that
+				// looks like "[HTTP <code>] <body>" or "{...}" or "AADSTS..." gets
+				// promoted into the Provider response panel below the banner.
+				var detail = '';
+				var apiMatch = headline.match( /^(.*?)\s*(\[HTTP\s+\d+\][\s\S]*|\{[\s\S]*\}|AADSTS\d+:[\s\S]*)$/ );
+				if ( apiMatch ) {
+					headline = apiMatch[1].trim();
+					detail   = apiMatch[2].trim();
+					// If the detail is JSON, try to pretty-print it for readability.
+					var jsonStart = detail.indexOf( '{' );
+					if ( jsonStart !== -1 ) {
+						var jsonPart = detail.slice( jsonStart );
+						try {
+							var parsed = JSON.parse( jsonPart );
+							detail = detail.slice( 0, jsonStart ) + JSON.stringify( parsed, null, 2 );
+						} catch ( e ) {
+							// Not valid JSON — leave detail as raw text.
+						}
+					}
+				}
+
 				if ( response.success ) {
 					$banner.removeClass( 'error' ).addClass( 'success' );
 					$icon.text( '✓' );
@@ -814,6 +837,17 @@
 				}
 
 				$headline.text( headline );
+
+				// Show / hide the Provider response panel based on whether we
+				// extracted a body from the headline.
+				var $detailWrap = $( '#sendforce_test_detail_wrap' );
+				var $detailBody = $( '#sendforce_test_detail_body' );
+				if ( detail ) {
+					$detailBody.text( detail );
+					$detailWrap.show();
+				} else {
+					$detailWrap.hide();
+				}
 
 				if ( smtpLog ) {
 					$log.text( smtpLog );
@@ -831,9 +865,28 @@
 				$banner.removeClass( 'success' ).addClass( 'error' );
 				$icon.text( '✕' );
 				$headline.text( sendForce.strings.error );
+				$( '#sendforce_test_detail_wrap' ).hide();
 				$logWrap.hide();
 				$wrap.hide().fadeIn( 200 );
 			});
+		});
+
+		// Copy button on the Provider response panel — drops the raw response
+		// text on the clipboard so users can paste into a support ticket.
+		$( document ).on( 'click', '#sendforce_test_detail_copy', function( e ) {
+			e.preventDefault();
+			var $btn  = $( this );
+			var text  = $( '#sendforce_test_detail_body' ).text();
+			var orig  = $btn.html();
+			var done  = function () { $btn.html( '<span class="dashicons dashicons-yes"></span> Copied' ); setTimeout( function () { $btn.html( orig ); }, 1500 ); };
+			if ( navigator.clipboard && navigator.clipboard.writeText ) {
+				navigator.clipboard.writeText( text ).then( done, function () {});
+			} else {
+				// Fallback for older browsers without the async clipboard API.
+				var $ta = $( '<textarea>' ).val( text ).appendTo( 'body' ).select();
+				try { document.execCommand( 'copy' ); done(); } catch ( err ) {}
+				$ta.remove();
+			}
 		});
 
 		// =========================================================
@@ -1096,6 +1149,34 @@
 
 			$( '#sendforce-channel-modal-notice' ).hide().removeClass( 'success error sendforce-notice-inline' ).text( '' );
 			$( '#sendforce-channel-modal' ).fadeIn( 150 );
+		});
+
+		// Live HTTPS warning for webhook URL fields. Plain HTTP webhooks
+		// send the failure-alert message body (which may reveal site name,
+		// failed recipient address, and the actual error including provider
+		// API responses) over an unencrypted connection. Modern providers
+		// (Slack, Discord, Teams, Google Chat) require HTTPS anyway; this
+		// catches "http://" typos and homemade webhook receivers before the
+		// user saves a leaky config.
+		var sfWebhookSelectors = [
+			'#sendforce-slack-webhook',
+			'#sendforce-discord-webhook',
+			'#sendforce-teams-webhook',
+			'#sendforce-google-chat-webhook',
+			'#sendforce-webhook-url',
+		].join( ', ' );
+		$( document ).on( 'input paste blur', sfWebhookSelectors, function () {
+			var $field = $( this );
+			setTimeout( function () {
+				var value = ( $field.val() || '' ).trim();
+				// Look for the existing hint container or create one inline.
+				var $warn = $field.next( '.sendforce-webhook-https-warning' );
+				if ( ! $warn.length ) {
+					$warn = $( '<div class="sendforce-webhook-https-warning sendforce-help" style="display:none;color:#b32d2e;font-weight:600;margin-top:4px;"><span class="dashicons dashicons-warning" style="vertical-align:text-bottom;"></span> This webhook URL is HTTP, not HTTPS. The alert message (site name, failed recipient, error details) will be sent unencrypted. Use the https:// version of this endpoint instead.</div>' );
+					$field.after( $warn );
+				}
+				$warn.toggle( /^http:\/\//i.test( value ) );
+			}, 0 );
 		});
 
 		$( document ).on( 'click', '.sendforce-channel-modal-close', function() {
