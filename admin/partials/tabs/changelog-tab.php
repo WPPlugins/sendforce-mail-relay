@@ -166,13 +166,24 @@ if ( ! function_exists( 'sendforce_parse_changelog_from_readme' ) ) {
  *  - `**bold**`  → <strong>
  *  - `` `code` `` → <code>
  *
+ * IMPORTANT: HTML-encode the raw line BEFORE applying the markdown rules.
+ * Without this, any literal `<` or `>` inside a bullet (very common in
+ * technical changelogs — e.g. `[HTTP <code>] <body>`) gets interpreted by
+ * the browser as a real HTML tag, producing stray empty `<code>` elements
+ * that float at the page level as gray pills. After escaping, those `<`/`>`
+ * become `&lt;`/`&gt;`, then `<strong>` and `<code>` are added by the regex
+ * as the only HTML tags in the output — guaranteed balanced and contained.
+ *
  * @param string $line Raw line text.
  * @return string Safe HTML.
  */
 if ( ! function_exists( 'sendforce_format_changelog_line' ) ) {
 	function sendforce_format_changelog_line( $line ) {
-		$html = preg_replace( '/\*\*(.+?)\*\*/', '<strong>$1</strong>', $line );
-		$html = preg_replace( '/`([^`]+)`/', '<code>$1</code>', $html );
-		return wp_kses_post( $html );
+		// Step 1: escape everything (< → &lt;, > → &gt;, & → &amp;, etc.)
+		$safe = esc_html( (string) $line );
+		// Step 2: re-introduce ONLY the markdown-derived tags we control.
+		$safe = preg_replace( '/\*\*(.+?)\*\*/', '<strong>$1</strong>', $safe );
+		$safe = preg_replace( '/`([^`]+)`/', '<code>$1</code>', $safe );
+		return $safe;
 	}
 }

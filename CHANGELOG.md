@@ -9,6 +9,12 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
+## = 1.0.29 =
+
+* Fix: **Stray gray "pill" elements rendering on the What's New tab** (introduced in 1.0.28). On the in-admin Changelog accordion, floating empty `<code>` elements appeared down the left margin of the page as light-gray pill shapes against the WordPress admin's default `code, kbd { background: #f0f0f1 }` styling. Root cause: `sendforce_format_changelog_line()` converted backtick-delimited markdown to `<code>` tags via a regex, but didn't escape the captured group first — so any bullet that contained literal `<tag>` text inside backticks (very common in technical changelogs like ours, e.g. `` `[HTTP <code>] <body>` ``) ended up producing output like `<code>[HTTP <code>] <body></code>`. The browser saw the inner `<code>` as a real opening tag with no matching close and dragged it out to the top-level body, where it rendered as one of those gray pills.
+* The fix is small: run `esc_html()` on the raw bullet text BEFORE applying the markdown regex rules. Now any `<`/`>` inside backtick code spans becomes `&lt;`/`&gt;` first, and the only HTML tags in the final output are the controlled `<strong>` and `<code>` that the regex adds. Tag balance verified at 163/163 across all 27 releases of CHANGELOG.md content (was 165/163 before — exactly the 2 stray opens that produced the visible pills).
+* Affects 1.0.28 installs only. Earlier versions used a different parser path that didn't have this issue. 1.0.29 restores the expected clean layout.
+
 ## = 1.0.28 =
 
 * New: **Test send now shows the full provider response inline** on the Email Test page. When a test fails the headline shows the short reason ("Failed to send email via Microsoft 365 API") and a new **Provider response** panel below it shows the raw HTTP response body returned by the provider — pretty-printed when it's JSON, with a one-click **Copy** button for pasting into a support ticket. Previously the full Graph / SES / Mailgun response was only visible by clicking into the Email Log entry; users debugging a misconfiguration now see every detail they need without leaving the test page. The detection logic recognises `[HTTP <code>] <body>`, bare JSON bodies, and bare `AADSTS<code>:` lines so it works across all 18 providers.
