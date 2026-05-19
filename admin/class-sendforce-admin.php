@@ -1323,6 +1323,37 @@ class SendForce_Admin {
 				}
 			}
 
+			// Build the "Copy diagnostic snapshot" payload (1.0.30+) — a single
+			// pre-formatted text blob the user can paste into a support ticket
+			// without having to assemble fields by hand. Secrets in headers /
+			// debug_data are already redacted by SendForce_API_Mailer::make_request().
+			$snapshot  = "### SendForce Mail Relay — Email Log Diagnostic ###\n";
+			$snapshot .= 'plugin.version: ' . SENDFORCE_VERSION . "\n";
+			$snapshot .= 'env.wordpress:  ' . get_bloginfo( 'version' ) . "\n";
+			$snapshot .= 'env.php:        ' . PHP_VERSION . "\n";
+			$snapshot .= "---\n";
+			$snapshot .= 'log_id:         ' . (int) $log->id . "\n";
+			$snapshot .= 'created_at:     ' . $log->created_at . "\n";
+			$snapshot .= 'status:         ' . $log->status . "\n";
+			if ( ! empty( $log->provider ) ) {
+				$snapshot .= 'provider:       ' . $log->provider . "\n";
+			}
+			$snapshot .= 'to:             ' . $log->to_email . "\n";
+			$snapshot .= 'subject:        ' . $log->subject . "\n";
+			if ( ! empty( $log->error ) ) {
+				$snapshot .= "error:\n  " . str_replace( "\n", "\n  ", trim( $log->error ) ) . "\n";
+			}
+			if ( ! empty( $log->headers ) ) {
+				$snapshot .= "headers:\n  " . str_replace( "\n", "\n  ", trim( $log->headers ) ) . "\n";
+			}
+			if ( ! empty( $log->attachments ) ) {
+				$snapshot .= 'attachments:    ' . $log->attachments . "\n";
+			}
+			if ( ! empty( $debug_pretty ) ) {
+				$snapshot .= "debug_data:\n" . $debug_pretty . "\n";
+			}
+			$snapshot .= "---\n";
+
 			wp_send_json_success(
 				array(
 					'to'            => esc_html( $log->to_email ),
@@ -1337,6 +1368,7 @@ class SendForce_Admin {
 					// Pre-escaping with esc_html() would convert quotes to &quot; and corrupt the JSON view.
 					'debug_data'    => $debug_pretty,
 					'fallback_used' => (bool) $fallback_used,
+					'snapshot'      => $snapshot,
 				)
 			);
 		} else {

@@ -5117,3 +5117,22 @@ textarea.sendforce-textarea {
 	word-break: break-word;
 	background: #fff;
 }
+
+/* =========================================================
+   Email Log modal header — Copy diagnostic snapshot (1.0.30)
+   ========================================================= */
+
+.sendforce-modal-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-left: auto;
+}
+
+#sendforce-log-copy-snapshot .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+	vertical-align: text-bottom;
+	margin-right: 2px;
+}

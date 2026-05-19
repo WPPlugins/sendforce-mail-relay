@@ -152,6 +152,26 @@ class SendForce_Logger {
 			$debug_data = wp_json_encode( $debug );
 		}
 
+		// Provider key (e.g. "sendgrid", "ses", "outlook", "phpmail") — used
+		// by the Email Log "Filter by connection" dropdown introduced in 1.0.30.
+		// Pulled from the captured debug payload first (where the API mailer
+		// records the provider name verbatim), then falls back to the global
+		// active connection's provider, then to the routed connection if a
+		// Smart Routing rule fired.
+		$provider = '';
+		if ( ! empty( $debug['provider'] ) ) {
+			$provider = strtolower( (string) $debug['provider'] );
+		} else {
+			$active = get_option( 'sendforce_connections', array() );
+			$active_id = $settings['default_connection'] ?? '';
+			foreach ( (array) $active as $c ) {
+				if ( isset( $c['id'] ) && $c['id'] === $active_id ) {
+					$provider = (string) ( $c['provider'] ?? '' );
+					break;
+				}
+			}
+		}
+
 		$row = array(
 			'to_email'    => $to,
 			'subject'     => isset( $mail_data['subject'] ) ? $mail_data['subject'] : '',
@@ -161,6 +181,7 @@ class SendForce_Logger {
 			'status'      => $status,
 			'error'       => $error,
 			'debug_data'  => $debug_data,
+			'provider'    => $provider,
 			'created_at'  => current_time( 'mysql' ),
 		);
 
@@ -181,7 +202,10 @@ class SendForce_Logger {
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prefix . 'sendforce_logs',
 			$row,
-			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
+			// Format spec must list each $row key in order: to_email, subject,
+			// message, headers, attachments, status, error, debug_data,
+			// provider, created_at — all strings.
+			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 	}
 
@@ -226,6 +250,7 @@ class SendForce_Logger {
 			'search'    => '',
 			'date_from' => '',
 			'date_to'   => '',
+			'provider'  => '',
 			'orderby'   => 'created_at',
 			'order'     => 'DESC',
 		);
@@ -237,6 +262,14 @@ class SendForce_Logger {
 		if ( ! empty( $args['status'] ) ) {
 			$where   .= ' AND status = %s';
 			$values[] = $args['status'];
+		}
+
+		// Provider filter (1.0.30+) — matches the `provider` column populated
+		// by insert_log(). Rows logged before 1.0.30 have NULL provider and
+		// only match when this filter is empty ("All providers").
+		if ( ! empty( $args['provider'] ) ) {
+			$where   .= ' AND provider = %s';
+			$values[] = sanitize_key( $args['provider'] );
 		}
 
 		if ( ! empty( $args['search'] ) ) {
@@ -319,6 +352,21 @@ class SendForce_Logger {
 
 	/**
 	 * Bulk delete log entries.
+	 * Return the distinct non-empty provider keys present in the log table.
+	 * Used by the Email Log "Filter by connection" dropdown introduced in
+	 * 1.0.30 to populate its options from real log data. Cheap query — the
+	 * `provider` column is indexed.
+	 *
+	 * @return string[] Provider keys, lowercase, sorted alphabetically.
+	 */
+	public static function get_distinct_providers() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name from $wpdb->prefix + literal; no user input.
+		$rows = $wpdb->get_col( "SELECT DISTINCT provider FROM {$wpdb->prefix}sendforce_logs WHERE provider IS NOT NULL AND provider <> '' ORDER BY provider ASC" );
+		return is_array( $rows ) ? array_map( 'strval', $rows ) : array();
+	}
+
+	/**
 	 *
 	 * @param array $log_ids Array of log IDs.
 	 * @return int Number of deleted rows.

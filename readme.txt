@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: smtp, wp smtp, email log, mailer, email api
 Requires at least: 5.9
 Tested up to: 6.9
-Stable tag: 1.0.29
+Stable tag: 1.0.30
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -331,8 +331,14 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.0.30 =
+* New: **Filter Email Log by connection.** A new "Connection" dropdown in the Email Log filter bar lets you narrow the table down to emails sent through a specific provider (Amazon SES, SendGrid, Microsoft 365, etc.). Useful when you run several connections side-by-side and want to audit just one — e.g. "show me everything WooCommerce sent via SendGrid this week". Options are populated from connections that actually have log entries (no empty dropdown choices). Existing log rows from before 1.0.30 don't carry a provider value and stay visible under the "All connections" default.
+* New: **"Copy diagnostic snapshot" button** on the Email Log detail modal. Bundles the log ID, timestamp, status, error, headers, attachments, and the (already-redacted) raw API request/response into one clipboard-friendly text block — pre-formatted for pasting straight into a support ticket. Plugin / WordPress / PHP versions are included automatically. No more copy-paste-merge of six different fields when reporting an issue.
+* Internal: Added `provider` column to `wp_sendforce_logs` (varchar(50), indexed). Populated automatically going forward from the captured debug payload (when available) or the active connection's configured provider. Existing rows are not back-filled; only new log entries get the column populated. dbDelta handles the schema migration on plugin upgrade.
+
 = 1.0.29 =
 * Fix: **Stray gray "pill" elements rendering on the What's New tab** (introduced in 1.0.28). The changelog accordion's markdown-to-HTML converter wrapped backtick-delimited text in `<code>` tags but didn't escape the inner content first — so when a bullet contained literal `<tag>` text inside backticks (very common in technical changelogs), the browser interpreted the embedded text as a real HTML tag and produced floating empty `<code>` elements that rendered as gray pills against the page background. Fix: `esc_html()` the raw line before applying the markdown transformations. The two regex rules (`**bold**` → `<strong>` and backtick → `<code>`) now run on already-escaped text, guaranteeing balanced tags and no HTML injection from bullet content. Affects 1.0.28 only.
+* Fix: **WordPress 6.7+ "Translation loading triggered too early" notice** caused by the custom cron schedule's display label being translated inside the `cron_schedules` filter. The filter fires whenever WP looks up scheduled events (which can happen before `init`, during plugins_loaded or even setup_theme), so calling `__( …, 'sendforce-mail-relay' )` there ran the translation function before the textdomain was loaded. Both filter callbacks (in the activator and the mailer) now use a literal English string for the cron schedule's `display` label — that label is only shown in dev tools like WP Crontrol or `wp-cli cron list`, never user-facing, so leaving it untranslated is harmless. Resolves the deprecation notice on sites running WP_DEBUG with WP 6.7 or newer.
 
 = 1.0.28 =
 * New: **Test send now shows the full provider response inline** on the Email Test page. When a test fails the headline shows the short reason ("Failed to send via Microsoft 365 API") and a new "Provider response" panel below it shows the raw HTTP response body — pretty-printed when it's JSON, with a one-click Copy button for support tickets. Previously the full Graph/SES/Mailgun response was only visible by clicking into the Email Log; users debugging a misconfiguration now see everything they need without leaving the test page.
@@ -477,8 +483,11 @@ For the **complete** release history with full detail on every change, see [CHAN
 
 == Upgrade Notice ==
 
+= 1.0.30 =
+Two Email Log enhancements: filter by connection (audit one provider at a time) and a one-click "Copy diagnostic snapshot" button on log detail (bundles all the info needed for a support ticket into one clipboard blob). Schema migration adds a `provider` column to the log table — applied automatically on update.
+
 = 1.0.29 =
-Fixes stray gray "pill" elements rendering on the What's New tab — a layout glitch introduced in 1.0.28 where literal `<tag>` text inside changelog bullets was interpreted by the browser as real HTML. Recommended upgrade for all 1.0.28 users.
+Fixes (1) stray gray "pill" elements rendering on the What's New tab — a layout glitch introduced in 1.0.28 where literal `<tag>` text inside changelog bullets was interpreted as real HTML — and (2) the WordPress 6.7+ "Translation loading triggered too early" notice caused by translating the cron schedule's display label. Recommended upgrade for all 1.0.28 users.
 
 = 1.0.28 =
 UX polish release. Test send shows full provider response inline (with Copy button). HTTPS warning on webhook URL fields. "Welcome" admin notice after update points to the What's New tab. Failure-alert rate limiting (5-min default window per channel) prevents flood pings during burst failures. Plus a new CHANGELOG.md with the complete full-detail release history.

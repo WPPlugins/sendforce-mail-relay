@@ -15,6 +15,7 @@ $status    = isset( $_GET['status'] ) ? sanitize_text_field( wp_unslash( $_GET['
 $search    = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 $sendforce_date_from = isset( $_GET['date_from'] ) ? sanitize_text_field( wp_unslash( $_GET['date_from'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 $sendforce_date_to   = isset( $_GET['date_to'] ) ? sanitize_text_field( wp_unslash( $_GET['date_to'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+$sendforce_provider  = isset( $_GET['provider'] ) ? sanitize_key( wp_unslash( $_GET['provider'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 // Validate date format (YYYY-MM-DD).
 $sendforce_date_from = ( $sendforce_date_from && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $sendforce_date_from ) ) ? $sendforce_date_from : '';
@@ -29,6 +30,7 @@ $sendforce_log_data = SendForce_Logger::get_logs(
 		'search'    => $search,
 		'date_from' => $sendforce_date_from,
 		'date_to'   => $sendforce_date_to,
+		'provider'  => $sendforce_provider,
 		'orderby'   => 'created_at',
 		'order'     => 'DESC',
 	)
@@ -38,8 +40,19 @@ $sendforce_items       = $sendforce_log_data['items'];
 $sendforce_total       = $sendforce_log_data['total'];
 $sendforce_total_pages = ceil( $sendforce_total / $per_page );
 $sendforce_base_url    = admin_url( 'admin.php?page=sendforce-mail-relay&tab=email-log' );
-$sendforce_date_query  = ( $sendforce_date_from ? '&date_from=' . rawurlencode( $sendforce_date_from ) : '' ) . ( $sendforce_date_to ? '&date_to=' . rawurlencode( $sendforce_date_to ) : '' ) . ( $search ? '&s=' . rawurlencode( $search ) : '' );
-$sendforce_has_filters = $search || $sendforce_date_from || $sendforce_date_to;
+$sendforce_date_query  = ( $sendforce_date_from ? '&date_from=' . rawurlencode( $sendforce_date_from ) : '' ) . ( $sendforce_date_to ? '&date_to=' . rawurlencode( $sendforce_date_to ) : '' ) . ( $search ? '&s=' . rawurlencode( $search ) : '' ) . ( $sendforce_provider ? '&provider=' . rawurlencode( $sendforce_provider ) : '' );
+$sendforce_has_filters = $search || $sendforce_date_from || $sendforce_date_to || $sendforce_provider;
+
+// Provider dropdown options — listed from distinct values actually present in
+// the log so the user only sees relevant choices (no empty "SendGrid" option
+// when they've never sent through SendGrid).
+$sendforce_log_providers = SendForce_Logger::get_distinct_providers();
+$sendforce_provider_labels = array();
+if ( class_exists( 'SendForce_Providers' ) ) {
+	foreach ( SendForce_Providers::get_providers() as $sendforce_pkey => $sendforce_pdata ) {
+		$sendforce_provider_labels[ $sendforce_pkey ] = $sendforce_pdata['label'] ?? ucfirst( $sendforce_pkey );
+	}
+}
 
 // Auto-clean status (used by the status row above the filter form).
 $sendforce_log_settings        = get_option( 'sendforce_settings', array() );
@@ -198,6 +211,34 @@ $sendforce_export_base = wp_nonce_url(
 					max="<?php echo esc_attr( gmdate( 'Y-m-d' ) ); ?>"
 				/>
 			</div>
+
+			<!-- Provider (Connection) filter (1.0.30) — only rendered when the
+			     log table actually has provider data to choose from. Shows
+			     human-readable labels via SendForce_Providers when known
+			     (e.g. "Amazon SES" rather than "ses"); falls back to the raw
+			     slug for unknown providers added by 3rd-party extensions. -->
+			<?php if ( ! empty( $sendforce_log_providers ) ) : ?>
+				<div class="sendforce-log-filter-group">
+					<label class="sendforce-log-filter-label" for="sendforce_provider">
+						<span class="dashicons dashicons-admin-network"></span>
+						<?php esc_html_e( 'Connection', 'sendforce-mail-relay' ); ?>
+					</label>
+					<select
+						id="sendforce_provider"
+						name="provider"
+						class="sendforce-input sendforce-log-filter-input"
+					>
+						<option value=""><?php esc_html_e( 'All connections', 'sendforce-mail-relay' ); ?></option>
+						<?php foreach ( $sendforce_log_providers as $sendforce_p ) :
+							$label = $sendforce_provider_labels[ $sendforce_p ] ?? ucfirst( $sendforce_p );
+							?>
+							<option value="<?php echo esc_attr( $sendforce_p ); ?>" <?php selected( $sendforce_provider, $sendforce_p ); ?>>
+								<?php echo esc_html( $label ); ?>
+							</option>
+						<?php endforeach; ?>
+					</select>
+				</div>
+			<?php endif; ?>
 
 			<!-- Action buttons -->
 			<div class="sendforce-log-filter-actions">

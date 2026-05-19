@@ -98,10 +98,12 @@ class SendForce_Activator {
 			status varchar(20) NOT NULL DEFAULT 'sent',
 			error text NOT NULL,
 			debug_data longtext NULL,
+			provider varchar(50) NULL,
 			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
 			KEY status (status),
-			KEY created_at (created_at)
+			KEY created_at (created_at),
+			KEY provider (provider)
 		) $charset_collate;
 
 		CREATE TABLE {$wpdb->prefix}sendforce_queue (
@@ -192,9 +194,12 @@ class SendForce_Activator {
 	 * @return array
 	 */
 	public static function register_cron_schedule( $schedules ) {
+		// Literal string — see add_cron_schedule() in class-sendforce-mailer.php
+		// for the rationale (cron_schedules filter fires before init, calling
+		// __() here triggers WP 6.7+'s early-translation notice).
 		$schedules['sendforce_every_5_minutes'] = array(
 			'interval' => 300,
-			'display'  => __( 'Every 5 Minutes (SendForce Mail Relay)', 'sendforce-mail-relay' ),
+			'display'  => 'Every 5 Minutes (SendForce Mail Relay)',
 		);
 		return $schedules;
 	}

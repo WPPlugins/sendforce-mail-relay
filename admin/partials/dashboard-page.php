@@ -158,7 +158,13 @@ default:
 	<div class="sendforce-modal-content">
 		<div class="sendforce-modal-header">
 			<h3><?php esc_html_e( 'Email Details', 'sendforce-mail-relay' ); ?></h3>
-			<button type="button" class="sendforce-modal-close">&times;</button>
+			<div class="sendforce-modal-header-actions">
+				<button type="button" id="sendforce-log-copy-snapshot" class="sendforce-btn sendforce-btn-outline sendforce-btn-xs" title="<?php esc_attr_e( 'Copy a redacted diagnostic snapshot of this log entry — useful when filing a support ticket. Includes status, error, headers and the raw API response with secrets stripped.', 'sendforce-mail-relay' ); ?>">
+					<span class="dashicons dashicons-clipboard"></span>
+					<?php esc_html_e( 'Copy diagnostic snapshot', 'sendforce-mail-relay' ); ?>
+				</button>
+				<button type="button" class="sendforce-modal-close">&times;</button>
+			</div>
 		</div>
 		<div class="sendforce-modal-body">
 			<div class="sendforce-detail-grid">

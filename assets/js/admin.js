@@ -1073,9 +1073,39 @@
 						$( '#sendforce-log-debug-row' ).hide();
 					}
 
+					// Stash the pre-formatted diagnostic snapshot on the modal
+					// so the "Copy diagnostic snapshot" button (1.0.30+) can
+					// grab it later via .data() — saves re-fetching from the
+					// server on click.
+					$( '#sendforce-log-modal' ).data( 'sendforce-snapshot', data.snapshot || '' );
+
 					$( '#sendforce-log-modal' ).fadeIn( 150 );
 				}
 			});
+		});
+
+		// "Copy diagnostic snapshot" — bundles all the visible log fields
+		// (plus plugin/WP/PHP versions) into one clipboard-friendly text blob
+		// the user can paste straight into a support ticket. Secrets in
+		// headers / debug_data have already been redacted server-side by
+		// SendForce_API_Mailer::make_request(), so this is safe to share.
+		$( document ).on( 'click', '#sendforce-log-copy-snapshot', function( e ) {
+			e.preventDefault();
+			var $btn = $( this );
+			var snap = $( '#sendforce-log-modal' ).data( 'sendforce-snapshot' ) || '';
+			if ( ! snap ) return;
+			var orig = $btn.html();
+			var done = function () {
+				$btn.html( '<span class="dashicons dashicons-yes"></span> Copied' );
+				setTimeout( function () { $btn.html( orig ); }, 1500 );
+			};
+			if ( navigator.clipboard && navigator.clipboard.writeText ) {
+				navigator.clipboard.writeText( snap ).then( done, function () {});
+			} else {
+				var $ta = $( '<textarea>' ).val( snap ).appendTo( 'body' ).select();
+				try { document.execCommand( 'copy' ); done(); } catch ( err ) {}
+				$ta.remove();
+			}
 		});
 
 		// Check-all checkbox.

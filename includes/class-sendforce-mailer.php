@@ -749,9 +749,18 @@ class SendForce_Mailer {
 	 * @return array
 	 */
 	public function add_cron_schedule( $schedules ) {
+		// NOTE: We deliberately use a literal English string here instead of
+		// __( …, 'sendforce-mail-relay' ). The cron_schedules filter can fire
+		// VERY early in the request lifecycle (during wp_schedule_event() or
+		// wp_next_scheduled() calls in plugins_loaded or even setup_theme),
+		// before our textdomain is loaded at init. Calling __() here would
+		// trigger WP 6.7+'s "Translation loading triggered too early" notice.
+		// The `display` value is only ever shown in admin debug tools (WP
+		// Crontrol, wp-cli cron list, etc.) — not user-facing — so leaving
+		// it untranslated is harmless.
 		$schedules['sendforce_every_5_minutes'] = array(
 			'interval' => 300,
-			'display'  => __( 'Every 5 Minutes (SendForce Mail Relay)', 'sendforce-mail-relay' ),
+			'display'  => 'Every 5 Minutes (SendForce Mail Relay)',
 		);
 		return $schedules;
 	}
