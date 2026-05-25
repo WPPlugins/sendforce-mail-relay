@@ -128,7 +128,7 @@ $sendforce_channel_meta = array(
 
 // Whitelist for wp_kses when echoing the icon SVGs below.
 $sendforce_channel_svg_kses = array(
-	'svg'    => array( 'viewbox' => true, 'xmlns' => true, 'xmlns:xlink' => true, 'fill' => true, 'stroke' => true, 'stroke-width' => true, 'stroke-linecap' => true, 'stroke-linejoin' => true, 'aria-hidden' => true, 'aria-label' => true, 'role' => true, 'focusable' => true, 'width' => true, 'height' => true ),
+	'svg'    => array( 'viewbox' => true, 'viewBox' => true, 'xmlns' => true, 'xmlns:xlink' => true, 'fill' => true, 'stroke' => true, 'stroke-width' => true, 'stroke-linecap' => true, 'stroke-linejoin' => true, 'aria-hidden' => true, 'aria-label' => true, 'role' => true, 'focusable' => true, 'width' => true, 'height' => true ),
 	'path'   => array( 'd' => true, 'fill' => true, 'fill-rule' => true, 'clip-rule' => true, 'stroke' => true, 'stroke-width' => true, 'stroke-linecap' => true, 'stroke-linejoin' => true ),
 	'circle' => array( 'cx' => true, 'cy' => true, 'r' => true, 'fill' => true, 'stroke' => true, 'stroke-width' => true ),
 	'g'      => array( 'fill' => true, 'stroke' => true, 'transform' => true ),

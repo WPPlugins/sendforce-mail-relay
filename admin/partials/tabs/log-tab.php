@@ -78,6 +78,7 @@ $sendforce_export_base = wp_nonce_url(
 				's'         => $search,
 				'date_from' => $sendforce_date_from,
 				'date_to'   => $sendforce_date_to,
+				'provider'  => $sendforce_provider,
 			)
 		),
 		admin_url( 'admin-post.php' )
@@ -346,8 +347,8 @@ $sendforce_export_base = wp_nonce_url(
 									?>
 								</td>
 								<td class="sendforce-td-actions">
-									<button type="button" class="sendforce-btn sendforce-btn-xs sendforce-btn-outline sendforce-view-log" data-log-id="<?php echo absint( $sendforce_item->id ); ?>">
-										<span class="dashicons dashicons-visibility"></span>
+									<button type="button" class="sendforce-btn sendforce-btn-xs sendforce-btn-outline sendforce-view-log" data-log-id="<?php echo absint( $sendforce_item->id ); ?>" aria-label="<?php esc_attr_e( 'View email details', 'sendforce-mail-relay' ); ?>" title="<?php esc_attr_e( 'View details', 'sendforce-mail-relay' ); ?>">
+										<span class="dashicons dashicons-visibility" aria-hidden="true"></span>
 									</button>
 								</td>
 							</tr>
@@ -362,7 +363,17 @@ $sendforce_export_base = wp_nonce_url(
 					<span class="dashicons dashicons-trash"></span>
 					<?php esc_html_e( 'Delete Selected', 'sendforce-mail-relay' ); ?>
 				</button>
-				<span class="sendforce-text-muted"><?php echo esc_html( sprintf( '%d item(s)', $sendforce_total ) ); ?></span>
+				<span class="sendforce-text-muted">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: %d: total number of log items */
+							_n( '%d item', '%d items', $sendforce_total, 'sendforce-mail-relay' ),
+							$sendforce_total
+						)
+					);
+					?>
+				</span>
 			</div>
 		</form>
 
@@ -377,6 +388,7 @@ $sendforce_export_base = wp_nonce_url(
 							's'         => $search,
 							'date_from' => $sendforce_date_from,
 							'date_to'   => $sendforce_date_to,
+							'provider'  => $sendforce_provider,
 						)
 					)
 				);

@@ -623,7 +623,7 @@ $sendforce_connections = array_values(
 							<input type="checkbox" name="sendforce_settings[developer_debug]" value="1"
 								<?php checked( ! empty( $sendforce_settings['developer_debug'] ) ); ?> class="sendforce-toggle-input" />
 							<span class="sendforce-toggle"></span>
-							<span><?php esc_html_e( 'Mirror SMTP & API debug output to debug.log', 'sendforce-mail-relay' ); ?></span>
+							<span><?php esc_html_e( 'Mirror SMTP and API debug output to debug.log', 'sendforce-mail-relay' ); ?></span>
 						</label>
 						<span class="sendforce-help"><?php esc_html_e( 'Requires WP_DEBUG and WP_DEBUG_LOG to be enabled in wp-config.php. Secrets are redacted before writing.', 'sendforce-mail-relay' ); ?></span>
 					</div>

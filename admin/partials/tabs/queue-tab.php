@@ -185,12 +185,12 @@ $sendforce_next_cron_ts  = wp_next_scheduled( 'sendforce_process_queue' );
 							</td>
 							<td class="sendforce-td-actions">
 								<?php if ( in_array( $sendforce_item->status, array( 'failed', 'queued' ), true ) ) : ?>
-									<a href="<?php echo esc_url( wp_nonce_url( $sendforce_base_url . '&sendforce_queue_action=retry&queue_id=' . $sendforce_item->id, 'sendforce_queue_retry_' . $sendforce_item->id ) ); ?>" class="sendforce-btn sendforce-btn-xs sendforce-btn-outline" title="<?php esc_attr_e( 'Retry', 'sendforce-mail-relay' ); ?>">
-										<span class="dashicons dashicons-update"></span>
+									<a href="<?php echo esc_url( wp_nonce_url( $sendforce_base_url . '&sendforce_queue_action=retry&queue_id=' . $sendforce_item->id, 'sendforce_queue_retry_' . $sendforce_item->id ) ); ?>" class="sendforce-btn sendforce-btn-xs sendforce-btn-outline" aria-label="<?php esc_attr_e( 'Retry queued email', 'sendforce-mail-relay' ); ?>" title="<?php esc_attr_e( 'Retry', 'sendforce-mail-relay' ); ?>">
+										<span class="dashicons dashicons-update" aria-hidden="true"></span>
 									</a>
 								<?php endif; ?>
-								<a href="<?php echo esc_url( wp_nonce_url( $sendforce_base_url . '&sendforce_queue_action=delete&queue_id=' . $sendforce_item->id, 'sendforce_queue_delete_' . $sendforce_item->id ) ); ?>" class="sendforce-btn sendforce-btn-xs sendforce-btn-danger sendforce-queue-delete-link" data-href="<?php echo esc_url( wp_nonce_url( $sendforce_base_url . '&sendforce_queue_action=delete&queue_id=' . $sendforce_item->id, 'sendforce_queue_delete_' . $sendforce_item->id ) ); ?>" title="<?php esc_attr_e( 'Delete', 'sendforce-mail-relay' ); ?>">
-									<span class="dashicons dashicons-trash"></span>
+								<a href="<?php echo esc_url( wp_nonce_url( $sendforce_base_url . '&sendforce_queue_action=delete&queue_id=' . $sendforce_item->id, 'sendforce_queue_delete_' . $sendforce_item->id ) ); ?>" class="sendforce-btn sendforce-btn-xs sendforce-btn-danger sendforce-queue-delete-link" data-href="<?php echo esc_url( wp_nonce_url( $sendforce_base_url . '&sendforce_queue_action=delete&queue_id=' . $sendforce_item->id, 'sendforce_queue_delete_' . $sendforce_item->id ) ); ?>" aria-label="<?php esc_attr_e( 'Delete queued email', 'sendforce-mail-relay' ); ?>" title="<?php esc_attr_e( 'Delete', 'sendforce-mail-relay' ); ?>">
+									<span class="dashicons dashicons-trash" aria-hidden="true"></span>
 								</a>
 							</td>
 						</tr>

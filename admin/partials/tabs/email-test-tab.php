@@ -30,8 +30,8 @@ $sendforce_provider        = $sendforce_active_conn['provider'] ?? 'other';
 $sendforce_host            = $sendforce_active_conn['host'] ?? '';
 $sendforce_connection_type = $sendforce_active_conn['connection_type'] ?? 'smtp';
 $sendforce_is_configured   = ! empty( $sendforce_active_conn );
-$current_user                 = wp_get_current_user();
-$sendforce_default_email   = $current_user->user_email ?? get_option( 'admin_email' );
+$sendforce_current_user    = wp_get_current_user();
+$sendforce_default_email   = $sendforce_current_user->user_email ?? get_option( 'admin_email' );
 
 $sendforce_provider_data = SendForce_Providers::get_provider( $sendforce_provider );
 $sendforce_provider_name = $sendforce_provider_data['label'] ?? 'Unknown';
