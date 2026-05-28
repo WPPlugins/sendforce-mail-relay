@@ -9,6 +9,12 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
+## = 1.0.32 =
+
+* Compatibility: **Verified compatible with WordPress 7.0.** Bumped the readme.txt `Tested up to` header from 6.9 → 7.0 so the wp.org plugin directory's "may not be compatible with your version of WordPress" warning clears for sites already running the latest WordPress. No functional code changes were required — the plugin's existing APIs and hooks (action/filter signatures, `wp_mail` interception path, `wp_remote_post` usage, dbDelta migration logic) all continue to work as expected on 7.0.
+* Maintenance: **Refreshed wp.org plugin directory tags.** Old tags: `smtp, wp smtp, email log, mailer, email api`. New tags: `email, email log, gmail, outlook, smtp`. The change drops two low-yield tags (`wp smtp`, `mailer`) and one broad tag (`email api`) in favour of two high-intent product-name tags (`gmail`, `outlook`) that match the OAuth integrations SendForce already ships. Users searching wp.org for "gmail smtp" or "outlook smtp" plugins are now more likely to find SendForce in the results — both terms have substantially higher search volume than the dropped tags.
+* Note: No code changes between 1.0.31 and 1.0.32. This is a metadata-only release to refresh the wp.org listing and signal WordPress 7.0 compatibility.
+
 ## = 1.0.31 =
 
 * Fix: **Email Log "Connection" filter dropped on pagination and export** (regression introduced in 1.0.30). When the new provider dropdown was used to narrow the log to, say, SendGrid-only entries, clicking page 2 of the results — or clicking "Export CSV" / "Export JSON" — silently dropped the `provider` query arg and reset the view back to all providers. The `array_filter()` arrays that build the `$sendforce_paginate_base` (passed to `paginate_links()`) and `$sendforce_export_base` (passed to the `admin-post.php` export handler) didn't include the new arg, so it was never round-tripped. Both arrays now carry `'provider' => $sendforce_provider`. Verified by paging through filtered results and confirming the exported CSV contains only the selected provider's rows.
