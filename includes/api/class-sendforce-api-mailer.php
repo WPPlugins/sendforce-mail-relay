@@ -238,7 +238,8 @@ abstract class SendForce_API_Mailer {
 
 		foreach ( $files as $f ) {
 			$body .= "--{$boundary}\r\n";
-			$body .= 'Content-Disposition: form-data; name="' . $file_field_name . '"; filename="' . $f['filename'] . '"' . "\r\n";
+			$body .= 'Content-Disposition: form-data; name="' . $file_field_name . '"; '
+				. $this->content_disposition_filename( (string) $f['filename'] ) . "\r\n";
 			$body .= 'Content-Type: ' . $f['mime'] . "\r\n\r\n";
 			$body .= $f['raw'] . "\r\n";
 		}
@@ -249,6 +250,50 @@ abstract class SendForce_API_Mailer {
 			'body'         => $body,
 			'content_type' => 'multipart/form-data; boundary=' . $boundary,
 		);
+	}
+
+	/**
+	 * Build the filename portion of a Content-Disposition header safely.
+	 *
+	 * Two problems this solves:
+	 *  1. Header injection — a filename containing CR/LF could otherwise inject
+	 *     arbitrary MIME headers into the multipart body. We strip them.
+	 *  2. Non-ASCII filenames — a raw UTF-8 name in the legacy quoted
+	 *     `filename="..."` parameter arrives as mojibake (or is rejected) at
+	 *     some providers. Per RFC 5987/6266 we emit a sanitized ASCII fallback
+	 *     in `filename="..."` AND an RFC 5987 `filename*=UTF-8''...` parameter
+	 *     that modern parsers prefer, recovering the real name.
+	 *
+	 * @param string $filename Raw (possibly UTF-8) attachment filename.
+	 * @return string e.g. filename="invoice.pdf" or
+	 *                filename="re_sume_.pdf"; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf
+	 */
+	protected function content_disposition_filename( $filename ) {
+		// Drop CR/LF outright — never allowed in a header (injection guard).
+		$filename = str_replace( array( "\r", "\n" ), '', $filename );
+		if ( '' === $filename ) {
+			$filename = 'attachment';
+		}
+
+		// ASCII fallback for the legacy quoted-string parameter: replace any
+		// byte outside printable ASCII, plus the quote/backslash that would
+		// break the quoted string, with an underscore.
+		$ascii = preg_replace( '/[^\x20-\x7E]/', '_', $filename );
+		$ascii = str_replace( array( '"', '\\' ), '_', $ascii );
+		if ( '' === $ascii ) {
+			$ascii = 'attachment';
+		}
+
+		$disposition = 'filename="' . $ascii . '"';
+
+		// If the original carried non-ASCII bytes, add the RFC 5987 form so
+		// compliant parsers recover the true UTF-8 name. rawurlencode over-
+		// encodes a few unreserved chars (~ ! etc.) which RFC 5987 permits.
+		if ( preg_match( '/[\x80-\xFF]/', $filename ) ) {
+			$disposition .= "; filename*=UTF-8''" . rawurlencode( $filename );
+		}
+
+		return $disposition;
 	}
 
 	/**
@@ -359,10 +404,34 @@ abstract class SendForce_API_Mailer {
 		if ( false === $bytes ) {
 			return null;
 		}
+
+		// Encode the filename safely for RFC 2822 MIME. Strip CR/LF (header
+		// injection guard), provide an ASCII fallback in the legacy quoted
+		// params, and — when the name has non-ASCII bytes — add the RFC 2231
+		// `name*`/`filename*` extended params so UTF-8 filenames (WooCommerce
+		// invoices, uploads named in other scripts) arrive intact instead of
+		// as mojibake. Gmail, Outlook and Apple Mail all honour filename*.
+		$clean_name = str_replace( array( "\r", "\n" ), '', $filename );
+		if ( '' === $clean_name ) {
+			$clean_name = 'attachment';
+		}
+		$ascii_name = str_replace( array( '"', '\\' ), '_', preg_replace( '/[^\x20-\x7E]/', '_', $clean_name ) );
+		if ( '' === $ascii_name ) {
+			$ascii_name = 'attachment';
+		}
+
+		$ct_params = '; name="' . $ascii_name . '"';
+		$cd_value  = 'attachment; filename="' . $ascii_name . '"';
+		if ( preg_match( '/[\x80-\xFF]/', $clean_name ) ) {
+			$encoded    = rawurlencode( $clean_name );
+			$ct_params .= "; name*=UTF-8''" . $encoded;
+			$cd_value  .= "; filename*=UTF-8''" . $encoded;
+		}
+
 		return $this->mime_part(
-			$mime . '; name="' . $filename . '"',
+			$mime . $ct_params,
 			$bytes,
-			array( 'Content-Disposition' => 'attachment; filename="' . $filename . '"' )
+			array( 'Content-Disposition' => $cd_value )
 		);
 	}
 

@@ -816,23 +816,40 @@ class SendForce_Admin {
 	 * @return array
 	 */
 	public static function get_dashboard_stats() {
-		global $wpdb;
+		// The two lifetime COUNT(*) queries grow with the log table and run on
+		// every dashboard page load. Cache them for an hour; the cache is
+		// flushed immediately whenever a new log row is inserted (see
+		// SendForce_Logger::insert_log) so the numbers never look stale after
+		// an actual send. Queue stats are left live — that table is small and
+		// changes on a different cadence.
+		$counts = get_transient( 'sendforce_dashboard_counts' );
 
-		$total_sent = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'sent'"
-		);
+		if ( ! is_array( $counts ) || ! isset( $counts['total_sent'], $counts['total_failed'] ) ) {
+			global $wpdb;
 
-		$total_failed = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'failed'"
-		);
+			$total_sent = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'sent'"
+			);
+
+			$total_failed = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				"SELECT COUNT(*) FROM {$wpdb->prefix}sendforce_logs WHERE status = 'failed'"
+			);
+
+			$counts = array(
+				'total_sent'   => absint( $total_sent ),
+				'total_failed' => absint( $total_failed ),
+			);
+
+			set_transient( 'sendforce_dashboard_counts', $counts, HOUR_IN_SECONDS );
+		}
 
 		$queue_stats = SendForce_Queue::get_stats();
-		$total_all   = absint( $total_sent ) + absint( $total_failed );
-		$success_pct = $total_all > 0 ? round( ( absint( $total_sent ) / $total_all ) * 100, 1 ) : 0;
+		$total_all   = $counts['total_sent'] + $counts['total_failed'];
+		$success_pct = $total_all > 0 ? round( ( $counts['total_sent'] / $total_all ) * 100, 1 ) : 0;
 
 		return array(
-			'total_sent'   => absint( $total_sent ),
-			'total_failed' => absint( $total_failed ),
+			'total_sent'   => $counts['total_sent'],
+			'total_failed' => $counts['total_failed'],
 			'queued'       => $queue_stats['queued'],
 			'success_rate' => $success_pct,
 		);
@@ -862,6 +879,17 @@ class SendForce_Admin {
 	 * @return array Array of ['date' => 'Y-m-d', 'label' => 'Mon', 'sent' => N, 'failed' => N].
 	 */
 	public static function get_daily_stats( $days = 7 ) {
+		$days = absint( $days );
+
+		// This runs one COUNT per day per status — up to 180 queries for the
+		// 90-day range. Cache the assembled series for an hour, keyed by range.
+		// Flushed on every new log insert so a fresh send shows up promptly.
+		$cache_key = 'sendforce_daily_stats_' . $days;
+		$cached    = get_transient( $cache_key );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+
 		global $wpdb;
 
 		$results = array();
@@ -895,7 +923,25 @@ class SendForce_Admin {
 			);
 		}
 
+		set_transient( $cache_key, $results, HOUR_IN_SECONDS );
+
 		return $results;
+	}
+
+	/**
+	 * Flush the cached dashboard/chart statistics. Called whenever a new log
+	 * row is written so the dashboard reflects real activity within the same
+	 * request rather than waiting out the hour-long transient TTL.
+	 *
+	 * Keys mirror those set in get_dashboard_stats() and get_daily_stats().
+	 *
+	 * @return void
+	 */
+	public static function flush_stats_cache() {
+		delete_transient( 'sendforce_dashboard_counts' );
+		delete_transient( 'sendforce_daily_stats_7' );
+		delete_transient( 'sendforce_daily_stats_30' );
+		delete_transient( 'sendforce_daily_stats_90' );
 	}
 
 	/**

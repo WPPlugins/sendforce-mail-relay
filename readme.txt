@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.0
-Stable tag: 1.0.32
+Stable tag: 1.0.33
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -330,6 +330,11 @@ We recommend adding a note to your site's privacy policy if you log email conten
 == Changelog ==
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
+
+= 1.0.33 =
+* Security: **Hardened alert webhooks against SSRF (server-side request forgery).** User-supplied webhook URLs (Slack, Discord, Microsoft Teams, Google Chat, and the generic Webhook channel) are now validated before SendForce sends to them — any URL that resolves to a private, loopback, link-local, or reserved IP range (including the cloud metadata address 169.254.169.254) is refused. Both IPv4 and IPv6 are checked. A new `sendforce_allow_private_webhook_hosts` filter lets self-hosted setups opt back in for legitimate internal collectors.
+* Fix: **Attachment filenames with non-ASCII or special characters now encode correctly** across all API providers. Filenames are RFC 5987 / RFC 2231 encoded (multipart/form-data for Mailgun; raw MIME for Amazon SES and Gmail), so UTF-8 names — e.g. WooCommerce invoices named with accents or non-Latin scripts — arrive intact instead of as garbled text or being silently dropped by the provider. Also closes an edge case where a CR/LF character in a filename could inject MIME headers.
+* Performance: **Dashboard and chart statistics are now cached.** The dashboard's lifetime sent/failed counts and the daily-activity chart (which previously ran up to 180 COUNT queries per load on the 90-day range) are cached for one hour and refreshed automatically whenever an email is logged or logs are deleted. The admin dashboard is noticeably faster on sites with large email logs.
 
 = 1.0.32 =
 * Compatibility: Verified compatible with WordPress 7.0 — bumped the "Tested up to" header so the wp.org compatibility warning clears for sites already running the latest WordPress.

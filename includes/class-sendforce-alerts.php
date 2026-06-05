@@ -224,6 +224,99 @@ class SendForce_Alerts {
 	}
 
 	/**
+	 * Validate a user-supplied webhook URL before we POST to it, to defend
+	 * against SSRF. A compromised or careless admin could otherwise point an
+	 * alert webhook at internal infrastructure (cloud metadata endpoints,
+	 * private services) and use SendForce as a blind request proxy.
+	 *
+	 * Rules:
+	 *  - must be a syntactically valid http(s) URL (wp_http_validate_url also
+	 *    rejects credentialed URLs and non-standard ports by default);
+	 *  - host must not resolve to a private, loopback, link-local or reserved
+	 *    IP range (blocks 127.0.0.0/8, 10/8, 172.16/12, 192.168/16,
+	 *    169.254/16 incl. the 169.254.169.254 metadata IP, ::1, fc00::/7,
+	 *    fe80::/10, etc.).
+	 *
+	 * Filterable via `sendforce_allow_private_webhook_hosts` for the rare
+	 * self-hosted setup that genuinely needs to hit an internal collector.
+	 *
+	 * @param string $url Raw webhook URL from channel settings.
+	 * @return bool True when the URL is safe to request.
+	 */
+	private function is_safe_webhook_url( $url ) {
+		$url = trim( (string) $url );
+		if ( '' === $url ) {
+			return false;
+		}
+
+		// Allow operators to opt back into private-network webhooks.
+		if ( apply_filters( 'sendforce_allow_private_webhook_hosts', false, $url ) ) {
+			return (bool) wp_http_validate_url( $url );
+		}
+
+		// wp_http_validate_url() enforces scheme (http/https), rejects
+		// userinfo (user:pass@), and already blocks obvious private hosts —
+		// but its IP checks don't cover every reserved range, so we re-check
+		// the resolved address(es) ourselves below.
+		if ( ! wp_http_validate_url( $url ) ) {
+			return false;
+		}
+
+		$host = wp_parse_url( $url, PHP_URL_HOST );
+		if ( empty( $host ) ) {
+			return false;
+		}
+
+		// Strip IPv6 brackets if present.
+		$host = trim( $host, '[]' );
+
+		// Resolve to IPs. If the host is already an IP literal, gethostbynamel
+		// returns false, so fall back to treating $host as the address.
+		$ips = array();
+		if ( filter_var( $host, FILTER_VALIDATE_IP ) ) {
+			$ips[] = $host;
+		} else {
+			$resolved = gethostbynamel( $host );
+			if ( is_array( $resolved ) ) {
+				$ips = $resolved;
+			}
+			// gethostbynamel is IPv4-only; also try AAAA via dns_get_record
+			// when available so an AAAA-only internal host can't slip past.
+			if ( function_exists( 'dns_get_record' ) ) {
+				$aaaa = @dns_get_record( $host, DNS_AAAA ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best-effort lookup; failure is non-fatal.
+				if ( is_array( $aaaa ) ) {
+					foreach ( $aaaa as $rec ) {
+						if ( ! empty( $rec['ipv6'] ) ) {
+							$ips[] = $rec['ipv6'];
+						}
+					}
+				}
+			}
+		}
+
+		// If we couldn't resolve anything, fail closed — better to not send an
+		// alert than to send one to an unverifiable host.
+		if ( empty( $ips ) ) {
+			return false;
+		}
+
+		foreach ( $ips as $ip ) {
+			// FILTER_FLAG_NO_PRIV_RANGE + NO_RES_RANGE reject private and
+			// reserved ranges (covers loopback, link-local, and the metadata
+			// IP for both IPv4 and IPv6).
+			if ( ! filter_var(
+				$ip,
+				FILTER_VALIDATE_IP,
+				FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+			) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Route notification to the correct channel.
 	 *
 	 * @param string $channel  Channel key (telegram|slack|discord|pushover).
@@ -307,6 +400,12 @@ class SendForce_Alerts {
 			return false;
 		}
 
+		// SSRF guard — never POST a user-supplied webhook URL that resolves to
+		// a private/internal/reserved IP. See is_safe_webhook_url().
+		if ( ! $this->is_safe_webhook_url( $webhook_url ) ) {
+			return false;
+		}
+
 		$response = wp_remote_post(
 			$webhook_url,
 			array(
@@ -334,6 +433,12 @@ class SendForce_Alerts {
 		$webhook_url = $settings['webhook_url'] ?? '';
 
 		if ( empty( $webhook_url ) ) {
+			return false;
+		}
+
+		// SSRF guard — never POST a user-supplied webhook URL that resolves to
+		// a private/internal/reserved IP. See is_safe_webhook_url().
+		if ( ! $this->is_safe_webhook_url( $webhook_url ) ) {
 			return false;
 		}
 
@@ -403,6 +508,12 @@ class SendForce_Alerts {
 			return false;
 		}
 
+		// SSRF guard — never POST a user-supplied webhook URL that resolves to
+		// a private/internal/reserved IP. See is_safe_webhook_url().
+		if ( ! $this->is_safe_webhook_url( $webhook_url ) ) {
+			return false;
+		}
+
 		$response = wp_remote_post(
 			$webhook_url,
 			array(
@@ -434,6 +545,12 @@ class SendForce_Alerts {
 			return false;
 		}
 
+		// SSRF guard — never POST a user-supplied webhook URL that resolves to
+		// a private/internal/reserved IP. See is_safe_webhook_url().
+		if ( ! $this->is_safe_webhook_url( $webhook_url ) ) {
+			return false;
+		}
+
 		$response = wp_remote_post(
 			$webhook_url,
 			array(
@@ -462,6 +579,12 @@ class SendForce_Alerts {
 		$webhook_url = $settings['webhook_url'] ?? '';
 
 		if ( empty( $webhook_url ) ) {
+			return false;
+		}
+
+		// SSRF guard — never POST a user-supplied webhook URL that resolves to
+		// a private/internal/reserved IP. See is_safe_webhook_url().
+		if ( ! $this->is_safe_webhook_url( $webhook_url ) ) {
 			return false;
 		}
 
