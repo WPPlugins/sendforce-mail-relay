@@ -63,21 +63,29 @@ class SendForce_Queue {
 			return null;
 		}
 
-		// One-shot bypass — used by the "Send Test" handler and similar admin
-		// tools that need synchronous delivery. The flag is consumed here so
-		// the caller doesn't have to remember to reset it.
-		if ( self::$bypass_once ) {
-			self::$bypass_once = false;
-			return null;
-		}
+		// Consume the one-shot bypass flag up front so it can never leak to a
+		// later send in the same request. (Used by the "Send Test" handler and
+		// similar admin tools that need synchronous delivery.)
+		$bypass            = self::$bypass_once;
+		self::$bypass_once = false;
 
-		// If another filter (e.g. API mailer) already handled the email, don't queue it.
+		// If another pre_wp_mail filter already handled this send — the API
+		// mailer delivered it (returns true), or Simulation Mode short-circuited
+		// it — honor that result. This MUST be checked before the bypass branch:
+		// discarding a non-null $return would make WordPress core fall through to
+		// PHPMailer and send a duplicate, and during a test send it would also
+		// slip past Simulation Mode.
 		if ( null !== $return ) {
 			return $return;
 		}
 
+		// Bypass: don't queue — let core deliver this send synchronously.
+		if ( $bypass ) {
+			return null;
+		}
+
 		$this->add_to_queue( $atts );
-		return true; // Short-circuit wp_mail.
+		return true; // Short-circuit wp_mail (queued).
 	}
 
 	/**
@@ -216,6 +224,13 @@ class SendForce_Queue {
 			};
 			add_action( 'wp_mail_failed', $capture_cb );
 
+			// Reset the cross-request fallback signal before the send so a stale
+			// value from an earlier iteration can't mislead us. attempt_fallback()
+			// sets it true when a fallback connection recovers a failed primary.
+			if ( class_exists( 'SendForce_Mailer' ) ) {
+				SendForce_Mailer::$last_send_used_fallback = false;
+			}
+
 			// Send the email.
 			$sent = wp_mail(
 				$email->to_email,
@@ -226,6 +241,15 @@ class SendForce_Queue {
 			);
 
 			remove_action( 'wp_mail_failed', $capture_cb );
+
+			// For an SMTP-primary connection, core's wp_mail() returns false even
+			// when the fallback connection actually delivered the email (it reports
+			// the primary's failure). Treat that recovery as success — otherwise
+			// this row would be re-queued and the fallback would send the same
+			// email again on the next cron run.
+			if ( ! $sent && class_exists( 'SendForce_Mailer' ) && SendForce_Mailer::$last_send_used_fallback ) {
+				$sent = true;
+			}
 
 			$attempts = absint( $email->attempts ) + 1;
 

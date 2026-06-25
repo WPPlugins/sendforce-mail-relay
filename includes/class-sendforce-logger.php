@@ -208,22 +208,33 @@ class SendForce_Logger {
 			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
 		);
 
-		// New row changes the totals — clear the cached dashboard/chart stats.
-		self::flush_stats_cache();
+		// insert_log runs on the wp_mail hot path (every send, often on the
+		// front-end). Only flush the cheap headline-counts cache here — it's
+		// two indexed COUNT(*)s, fast to rebuild. We deliberately do NOT flush
+		// the daily-chart caches on every send: those cost one COUNT per day to
+		// rebuild (up to 180 queries) and an hour of chart staleness is
+		// invisible, so flushing them per-send would add real write overhead to
+		// every email for no user-visible benefit. The chart caches age out on
+		// their own 1-hour TTL and are flushed in full only on the infrequent
+		// admin delete / cron cleanup paths (see flush_stats_cache()).
+		delete_transient( 'sendforce_dashboard_counts' );
 	}
 
 	/**
-	 * Invalidate the cached dashboard/chart statistics.
+	 * Invalidate ALL cached dashboard/chart statistics (headline counts and
+	 * every daily-chart range).
 	 *
-	 * Called on every change to the log table's row counts (insert, cleanup,
-	 * delete, bulk delete) so the dashboard reflects real activity on the next
-	 * view instead of waiting out the hour-long transient TTL.
+	 * Called on the infrequent, admin- or cron-initiated paths that can change
+	 * row counts in bulk — log cleanup, single delete, and bulk delete — so the
+	 * dashboard reflects the change on the next view. The hot insert path does
+	 * NOT call this; it flushes only the cheap headline-counts transient inline
+	 * (see insert_log) to keep per-send overhead minimal.
 	 *
 	 * We delete the transients directly here (rather than calling
 	 * SendForce_Admin::flush_stats_cache()) because the logger runs on the
 	 * front-end during ordinary wp_mail traffic, and we don't want to autoload
-	 * the large admin class on every send just to clear four keys. The key
-	 * list MUST stay in sync with SendForce_Admin::flush_stats_cache().
+	 * the large admin class just to clear four keys. The key list MUST stay in
+	 * sync with SendForce_Admin::flush_stats_cache().
 	 *
 	 * @return void
 	 */

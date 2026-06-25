@@ -199,7 +199,7 @@ $sendforce_provider_name = $sendforce_provider_data['label'] ?? 'Unknown';
 					</li>
 					<li>
 						<span class="dashicons dashicons-yes-alt sendforce-tip-icon sendforce-tip-green"></span>
-						<?php esc_html_e( 'Use a dedicated transactional email provider for best deliverability.', 'sendforce-mail-relay' ); ?>
+						<?php esc_html_e( 'Use a dedicated transactional email provider for better deliverability.', 'sendforce-mail-relay' ); ?>
 					</li>
 				</ul>
 			</div>

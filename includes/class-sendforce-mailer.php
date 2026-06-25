@@ -772,45 +772,70 @@ class SendForce_Mailer {
 	 * @return string Encrypted password (base64 encoded).
 	 */
 	public static function encrypt_password( $password ) {
-		if ( empty( $password ) ) {
+		if ( '' === (string) $password ) {
 			return '';
 		}
 
 		$key    = self::get_encryption_key();
-		$iv     = openssl_random_pseudo_bytes( openssl_cipher_iv_length( 'aes-256-cbc' ) );
-		$cipher = openssl_encrypt( $password, 'aes-256-cbc', $key, 0, $iv );
+		$ivlen  = openssl_cipher_iv_length( 'aes-256-cbc' );
+		$iv     = openssl_random_pseudo_bytes( $ivlen );
+		$cipher = ( false !== $iv ) ? openssl_encrypt( $password, 'aes-256-cbc', $key, 0, $iv ) : false;
 
-		if ( false === $cipher ) {
+		if ( false === $iv || false === $cipher ) {
 			return '';
 		}
 
+		// Store as "sf2:" + base64( raw 16-byte IV . ciphertext ). The IV has a
+		// fixed length, so decryption slices it off by length rather than
+		// splitting on a delimiter. The previous "iv :: cipher" scheme could
+		// split inside a binary IV that happened to contain the bytes 0x3A3A
+		// ("::"), corrupting roughly 1 in 4,400 stored secrets on read.
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
-		return base64_encode( $iv . '::' . $cipher );
+		return 'sf2:' . base64_encode( $iv . $cipher );
 	}
 
 	/**
-	 * Decrypt a stored password.
+	 * Decrypt a stored password. Understands the current "sf2:" format and the
+	 * legacy delimiter format, so credentials saved by older versions keep
+	 * working (they migrate to sf2 the next time they're re-saved).
 	 *
-	 * @param string $encrypted_password Encrypted password (base64 encoded).
-	 * @return string Decrypted password.
+	 * @param string $encrypted_password Encrypted password.
+	 * @return string Decrypted password ('' when an encrypted value can't be
+	 *                decrypted — fail closed rather than leak the ciphertext).
 	 */
 	public static function decrypt_password( $encrypted_password ) {
-		if ( empty( $encrypted_password ) ) {
+		if ( '' === (string) $encrypted_password ) {
 			return '';
 		}
 
-		$key  = self::get_encryption_key();
-		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
-		$data = base64_decode( $encrypted_password );
+		$key   = self::get_encryption_key();
+		$ivlen = openssl_cipher_iv_length( 'aes-256-cbc' );
 
-		if ( false === $data || false === strpos( $data, '::' ) ) {
-			return $encrypted_password; // Return as-is if not encrypted.
+		// Current scheme: "sf2:" + base64( IV(16) . ciphertext ).
+		if ( 0 === strpos( $encrypted_password, 'sf2:' ) ) {
+			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+			$data = base64_decode( substr( $encrypted_password, 4 ), true );
+			if ( false === $data || strlen( $data ) <= $ivlen ) {
+				return ''; // Encrypted but unparseable — fail closed.
+			}
+			$decrypted = openssl_decrypt( substr( $data, $ivlen ), 'aes-256-cbc', $key, 0, substr( $data, 0, $ivlen ) );
+			return false !== $decrypted ? $decrypted : '';
 		}
 
-		list( $iv, $cipher ) = explode( '::', $data, 2 );
-		$decrypted           = openssl_decrypt( $cipher, 'aes-256-cbc', $key, 0, $iv );
+		// Legacy scheme: base64( IV . "::" . ciphertext ).
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+		$data = base64_decode( $encrypted_password );
+		if ( false !== $data && false !== strpos( $data, '::' ) ) {
+			list( $iv, $cipher ) = explode( '::', $data, 2 );
+			$decrypted           = openssl_decrypt( $cipher, 'aes-256-cbc', $key, 0, $iv );
+			return false !== $decrypted ? $decrypted : '';
+		}
 
-		return false !== $decrypted ? $decrypted : '';
+		// No recognizable encryption markers — treat as legacy plaintext (values
+		// stored before encryption was introduced). New encrypted values always
+		// carry the "sf2:" prefix, so this branch can never leak a failed-decrypt
+		// blob as a credential.
+		return $encrypted_password;
 	}
 
 	/**

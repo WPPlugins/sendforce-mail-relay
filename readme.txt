@@ -1,24 +1,24 @@
-=== SendForce Mail SMTP Relay — Free WP SMTP & Email API Plugin for Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail & Gmail ===
+=== SendForce Mail SMTP Relay - SMTP and Email API ===
 Contributors: shiponkarmakar
 Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.0
-Stable tag: 1.0.33
+Stable tag: 1.0.34
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Free WP SMTP & email-API plugin. Send via SES, SendGrid, Mailgun, Brevo, Postmark, ZeptoMail, Gmail & more — with logs, queue & alerts.
+Reliable SMTP and email-API delivery for WordPress, with email logging, queue, retry, smart routing and failure alerts.
 
 == Description ==
 
-**SendForce Mail SMTP is a free, open-source WordPress SMTP plugin** that fixes the "WordPress emails not being delivered" problem in minutes. Send WooCommerce order emails, Contact Form 7 / WPForms / Gravity Forms submissions, password resets, registration confirmations, and any other `wp_mail()` traffic through Amazon SES, SendGrid, Mailgun, Brevo (Sendinblue), Postmark, Zoho ZeptoMail, Gmail API, Microsoft 365, or any standard SMTP server — with full email logging, queue, retry, and failure alerts.
+**SendForce Mail Relay is a free, open-source WordPress SMTP and email-API plugin** that fixes the "WordPress emails not being delivered" problem. Send WooCommerce order emails, Contact Form 7 / WPForms / Gravity Forms submissions, password resets, registration confirmations, and any other `wp_mail()` traffic through Amazon SES, SendGrid, Mailgun, Brevo (Sendinblue), Postmark, Zoho ZeptoMail, Gmail API, Microsoft 365, or any standard SMTP server — with full email logging, queue, retry, and failure alerts.
 
-= Why SendForce Mail SMTP =
+= Why SendForce Mail Relay =
 
-* **100% Free, no premium upsell.** Every feature you see is included — no "pro version" lock screens, no email-volume cap, no provider unlock paywall. Compare with WP Mail SMTP, Easy WP SMTP, Post SMTP, or FluentSMTP and you'll find SendForce's free tier matches or beats their paid tiers.
-* **24+ providers, one plugin.** Built-in presets and HTTP API integrations for the most popular transactional email services — pick what fits your budget, deliverability needs, and region.
+* **Free and open-source.** Every feature is included — no premium tier, no email-volume cap, no provider paywall.
+* **24+ providers, one plugin.** Built-in presets and HTTP API integrations for major transactional email services — pick what fits your budget, deliverability needs, and region.
 * **Built-in debugging.** Live SMTP debug log on test email, raw API request/response capture in the email log, "Copy Debug Info" button for support tickets, and WP-CLI commands. Designed for developers and agencies who need to diagnose email problems fast.
 * **Multiple connections with automatic fallback.** Configure a primary connection (e.g. Amazon SES) plus a fallback (e.g. Mailgun). If the primary returns an error, the fallback takes over — no email lost.
 
@@ -77,7 +77,7 @@ Free WP SMTP & email-API plugin. Send via SES, SendGrid, Mailgun, Brevo, Postmar
 
 = Works with all major WordPress plugins =
 
-SendForce Mail SMTP hooks into WordPress's core `wp_mail()` function, so it works with **every** plugin that sends email — including WooCommerce, Easy Digital Downloads, Contact Form 7, WPForms, Gravity Forms, Ninja Forms, Fluent Forms, Forminator, MemberPress, LearnDash, BuddyPress, bbPress, MailPoet (transactional), and any custom plugin or theme that uses `wp_mail()`.
+SendForce Mail Relay hooks into WordPress's core `wp_mail()` function, so it works with **every** plugin that sends email — including WooCommerce, Easy Digital Downloads, Contact Form 7, WPForms, Gravity Forms, Ninja Forms, Fluent Forms, Forminator, MemberPress, LearnDash, BuddyPress, bbPress, MailPoet (transactional), and any custom plugin or theme that uses `wp_mail()`.
 
 == Installation ==
 
@@ -104,7 +104,7 @@ When enabled, emails are stored in a database queue instead of being sent immedi
 
 = Will SendForce Mail Relay send ALL WordPress emails including WooCommerce? =
 
-Yes. SendForce Mail Relay hooks into WordPress's `phpmailer_init` action (SMTP mode) or `pre_wp_mail` filter (API mode). Since every plugin — including WooCommerce, contact form plugins, and membership plugins — sends email via WordPress's `wp_mail()` function, SendForce Mail Relay will handle 100% of outgoing emails.
+Yes. SendForce Mail Relay hooks into WordPress's `phpmailer_init` action (SMTP mode) or `pre_wp_mail` filter (API mode). Since every plugin — including WooCommerce, contact form plugins, and membership plugins — sends email via WordPress's `wp_mail()` function, SendForce Mail Relay will handle all of your outgoing emails.
 
 = Will this plugin conflict with other SMTP plugins? =
 
@@ -174,8 +174,8 @@ For each configured notification channel (Telegram, Slack, Discord, Microsoft Te
 **Elastic Email**
 * Service: https://elasticemail.com
 * Endpoint: https://api.elasticemail.com/v4/emails
-* Privacy Policy: https://elasticemail.com/legal/privacy-policy
-* Terms of Service: https://elasticemail.com/legal/terms-of-use
+* Privacy Policy: https://elasticemail.com (linked from the site footer; Elastic Email does not publish a stable deep-link URL)
+* Terms of Service: https://elasticemail.com (linked from the site footer; Elastic Email does not publish a stable deep-link URL)
 
 **SMTP2GO**
 * Service: https://www.smtp2go.com
@@ -216,8 +216,8 @@ For each configured notification channel (Telegram, Slack, Discord, Microsoft Te
 **Mailjet (by Sinch)**
 * Service: https://www.mailjet.com
 * Endpoint: https://api.mailjet.com/v3.1/send
-* Privacy Policy: https://www.sinch.com/legal/privacy-notice/
-* Terms of Service: https://www.sinch.com/legal/terms-of-service/
+* Privacy Policy: https://sinch.com/legal/privacy-notice/
+* Terms of Service: https://sinch.com/legal/
 
 **MailerSend**
 * Service: https://www.mailersend.com
@@ -331,7 +331,16 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.0.34 =
+* Compliance: Set the WordPress.org listing display name to "SendForce Mail SMTP Relay - SMTP and Email API" — it no longer uses the discouraged "Free" / "WP" / "Plugin" terms or third-party trademarks.
+* Security: Hardened the Amazon SES and Gmail raw-MIME send path against email header injection — CR/LF characters are now stripped from every address (To/Cc/Bcc/Reply-To/From) and the subject, closing a path where untrusted input passed into wp_mail() could inject a Bcc or extra recipients.
+* Fix: Encrypted credential storage no longer corrupts roughly 1 in 4,400 saved secrets. The encryption IV is now length-delimited instead of joined to the ciphertext with "::" (which could collide with a binary IV). Existing saved credentials keep working, and decryption now fails closed on a damaged value instead of returning it.
+* Fix: With the email queue enabled, an API connection no longer sends a duplicate (once via the API, once via SMTP fallthrough) during a test send, and Simulation Mode is no longer bypassed by a test send.
+* Fix: With the queue enabled and an SMTP primary plus a fallback connection, a fallback-recovered email is no longer re-queued and re-sent on the next cron run.
+
 = 1.0.33 =
+* Compliance: Shortened the plugin display name to "SendForce Mail Relay", removed comparative/promotional wording from the description, fixed three stale third-party policy links in the External Services section, and pointed the in-plugin review link at the full reviews page — per the WordPress.org Plugin Directory guidelines.
+* Fix: The Settings provider grid no longer briefly flashes all 24 providers before collapsing on first load — it now renders collapsed (15 shown + "Show All Providers") server-side, so there's no flash even before JavaScript runs.
 * Security: **Hardened alert webhooks against SSRF (server-side request forgery).** User-supplied webhook URLs (Slack, Discord, Microsoft Teams, Google Chat, and the generic Webhook channel) are now validated before SendForce sends to them — any URL that resolves to a private, loopback, link-local, or reserved IP range (including the cloud metadata address 169.254.169.254) is refused. Both IPv4 and IPv6 are checked. A new `sendforce_allow_private_webhook_hosts` filter lets self-hosted setups opt back in for legitimate internal collectors.
 * Fix: **Attachment filenames with non-ASCII or special characters now encode correctly** across all API providers. Filenames are RFC 5987 / RFC 2231 encoded (multipart/form-data for Mailgun; raw MIME for Amazon SES and Gmail), so UTF-8 names — e.g. WooCommerce invoices named with accents or non-Latin scripts — arrive intact instead of as garbled text or being silently dropped by the provider. Also closes an edge case where a CR/LF character in a filename could inject MIME headers.
 * Performance: **Dashboard and chart statistics are now cached.** The dashboard's lifetime sent/failed counts and the daily-activity chart (which previously ran up to 180 COUNT queries per load on the 90-day range) are cached for one hour and refreshed automatically whenever an email is logged or logs are deleted. The admin dashboard is noticeably faster on sites with large email logs.
@@ -453,7 +462,7 @@ For the **complete** release history with full detail on every change, see [CHAN
 * New UI controls for **Developer Debug** toggle and **Max Retry Attempts** (1–10). Hardened From-email validation (admin notice on invalid). Replaced native `<select>` dropdowns with branded styled component (full keyboard support — Arrow/Enter/Escape). Default/Fallback selectors auto-refresh after connection save. Form-control polish (chevron, focus ring, hover, disabled states).
 
 = 1.0.9 =
-* WordPress.org listing title tuned to "SendForce Mail SMTP Relay — Free WP SMTP & Email API Plugin for Amazon SES, SendGrid, Mailgun, Brevo, Postmark, Zoho ZeptoMail & Gmail" for better directory search. Internal product name unchanged.
+* Adjusted the WordPress.org listing title. Internal product name unchanged.
 
 = 1.0.8 =
 * New: **Automatic fallback connection** — when primary send fails, SendForce retries via configured fallback. Works across any API → API, API → SMTP, SMTP → API, SMTP → SMTP, or any → PHP-mail combination. Both attempts logged; recovered emails get a "Recovered via fallback" badge. Improved readme Description for WordPress.org discoverability.

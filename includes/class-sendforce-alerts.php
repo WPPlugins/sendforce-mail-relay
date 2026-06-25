@@ -368,8 +368,14 @@ class SendForce_Alerts {
 		$response = wp_remote_post(
 			$url,
 			array(
-				'timeout' => 10,
-				'headers' => array( 'Content-Type' => 'application/json' ),
+				'timeout'     => 10,
+				// Do not follow redirects: the SSRF pre-check (is_safe_webhook_url)
+				// only validates the URL we were given, so a malicious endpoint
+				// could otherwise 3xx-redirect us to an internal host after
+				// passing it. Legitimate webhooks (Slack, Discord, Teams, Google
+				// Chat) always respond directly, so this never breaks real use.
+				'redirection' => 0,
+				'headers'     => array( 'Content-Type' => 'application/json' ),
 				'body'    => wp_json_encode(
 					array(
 						'chat_id' => $chat_id,
@@ -409,8 +415,14 @@ class SendForce_Alerts {
 		$response = wp_remote_post(
 			$webhook_url,
 			array(
-				'timeout' => 10,
-				'headers' => array( 'Content-Type' => 'application/json' ),
+				'timeout'     => 10,
+				// Do not follow redirects: the SSRF pre-check (is_safe_webhook_url)
+				// only validates the URL we were given, so a malicious endpoint
+				// could otherwise 3xx-redirect us to an internal host after
+				// passing it. Legitimate webhooks (Slack, Discord, Teams, Google
+				// Chat) always respond directly, so this never breaks real use.
+				'redirection' => 0,
+				'headers'     => array( 'Content-Type' => 'application/json' ),
 				'body'    => wp_json_encode( array( 'text' => $message ) ),
 			)
 		);
@@ -445,8 +457,14 @@ class SendForce_Alerts {
 		$response = wp_remote_post(
 			$webhook_url,
 			array(
-				'timeout' => 10,
-				'headers' => array( 'Content-Type' => 'application/json' ),
+				'timeout'     => 10,
+				// Do not follow redirects: the SSRF pre-check (is_safe_webhook_url)
+				// only validates the URL we were given, so a malicious endpoint
+				// could otherwise 3xx-redirect us to an internal host after
+				// passing it. Legitimate webhooks (Slack, Discord, Teams, Google
+				// Chat) always respond directly, so this never breaks real use.
+				'redirection' => 0,
+				'headers'     => array( 'Content-Type' => 'application/json' ),
 				'body'    => wp_json_encode( array( 'content' => $message ) ),
 			)
 		);
@@ -517,8 +535,14 @@ class SendForce_Alerts {
 		$response = wp_remote_post(
 			$webhook_url,
 			array(
-				'timeout' => 10,
-				'headers' => array( 'Content-Type' => 'application/json' ),
+				'timeout'     => 10,
+				// Do not follow redirects: the SSRF pre-check (is_safe_webhook_url)
+				// only validates the URL we were given, so a malicious endpoint
+				// could otherwise 3xx-redirect us to an internal host after
+				// passing it. Legitimate webhooks (Slack, Discord, Teams, Google
+				// Chat) always respond directly, so this never breaks real use.
+				'redirection' => 0,
+				'headers'     => array( 'Content-Type' => 'application/json' ),
 				'body'    => wp_json_encode( array( 'text' => $message ) ),
 			)
 		);
@@ -554,8 +578,14 @@ class SendForce_Alerts {
 		$response = wp_remote_post(
 			$webhook_url,
 			array(
-				'timeout' => 10,
-				'headers' => array( 'Content-Type' => 'application/json' ),
+				'timeout'     => 10,
+				// Do not follow redirects: the SSRF pre-check (is_safe_webhook_url)
+				// only validates the URL we were given, so a malicious endpoint
+				// could otherwise 3xx-redirect us to an internal host after
+				// passing it. Legitimate webhooks (Slack, Discord, Teams, Google
+				// Chat) always respond directly, so this never breaks real use.
+				'redirection' => 0,
+				'headers'     => array( 'Content-Type' => 'application/json' ),
 				'body'    => wp_json_encode( array( 'text' => $message ) ),
 			)
 		);
@@ -591,8 +621,14 @@ class SendForce_Alerts {
 		$response = wp_remote_post(
 			$webhook_url,
 			array(
-				'timeout' => 10,
-				'headers' => array( 'Content-Type' => 'application/json' ),
+				'timeout'     => 10,
+				// Do not follow redirects: the SSRF pre-check (is_safe_webhook_url)
+				// only validates the URL we were given, so a malicious endpoint
+				// could otherwise 3xx-redirect us to an internal host after
+				// passing it. Legitimate webhooks (Slack, Discord, Teams, Google
+				// Chat) always respond directly, so this never breaks real use.
+				'redirection' => 0,
+				'headers'     => array( 'Content-Type' => 'application/json' ),
 				'body'    => wp_json_encode(
 					array(
 						'event'     => 'email_failed',

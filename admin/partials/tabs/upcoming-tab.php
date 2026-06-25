@@ -41,7 +41,7 @@ $sendforce_roadmap = array(
 	// ---- v1.2 (July 2026) — Quick Wins Bundle ----
 	array(
 		'title'  => __( 'Resend email from log', 'sendforce-mail-relay' ),
-		'blurb'  => __( 'Re-send any logged email with one click — single send or bulk. The most-requested feature.', 'sendforce-mail-relay' ),
+		'blurb'  => __( 'Re-send any logged email with one click — single send or bulk. A frequently requested feature.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-update-alt',
 		'eta'    => __( 'July 2026 (v1.2)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
@@ -358,7 +358,7 @@ $sendforce_changelog_inline = sendforce_parse_changelog();
 				<span class="dashicons dashicons-format-chat"></span>
 				<?php esc_html_e( 'Suggest a feature', 'sendforce-mail-relay' ); ?>
 			</a>
-			<a href="https://wordpress.org/support/plugin/sendforce-mail-relay/reviews/?rate=5#new-post" target="_blank" rel="noopener noreferrer" class="sendforce-btn sendforce-btn-outline">
+			<a href="https://wordpress.org/support/plugin/sendforce-mail-relay/reviews/" target="_blank" rel="noopener noreferrer" class="sendforce-btn sendforce-btn-outline">
 				<span class="dashicons dashicons-star-filled"></span>
 				<?php esc_html_e( 'Leave a review', 'sendforce-mail-relay' ); ?>
 			</a>

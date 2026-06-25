@@ -18,7 +18,9 @@
 			var $wrap = $( '#sendforce-provider-grid-wrap' );
 			var $btn  = $( '#sendforce-provider-expand' );
 			if ( $wrap.length && $btn.length ) {
-				// Start collapsed.
+				// The wrap is rendered collapsed server-side (see settings-tab.php)
+				// so there's no flash of all-providers before JS runs. Re-assert
+				// here as a no-op safety net in case the markup ever changes.
 				$wrap.addClass( 'collapsed' );
 
 				$btn.on( 'click', function() {

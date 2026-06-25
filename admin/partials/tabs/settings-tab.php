@@ -173,7 +173,7 @@ $sendforce_connections = array_values(
 					<label class="sendforce-label"><?php esc_html_e( 'Provider', 'sendforce-mail-relay' ); ?></label>
 				</div>
 				<input type="hidden" id="sf-conn-provider" value="other" />
-				<div class="sendforce-provider-grid-wrap" id="sendforce-provider-grid-wrap">
+				<div class="sendforce-provider-grid-wrap collapsed" id="sendforce-provider-grid-wrap">
 					<div class="sendforce-provider-grid" id="sendforce-provider-grid">
 						<?php
 						$sendforce_provider_index = 0;

@@ -329,12 +329,32 @@ abstract class SendForce_API_Mailer {
 		if ( '' === $value ) {
 			return '';
 		}
+		// Strip CR/LF/NUL first — a newline inside a header value would let a
+		// crafted subject/from-name inject additional MIME headers (Bcc, extra
+		// To, a forged body) into the raw message. Newlines are never valid
+		// inside a single RFC 2822 header value.
+		$value = str_replace( array( "\r", "\n", "\0" ), '', $value );
+		if ( '' === $value ) {
+			return '';
+		}
 		// Any byte >= 0x80 means non-ASCII. mb_check_encoding could be used
 		// but a regex is faster and avoids the dependency.
 		if ( preg_match( '/[\x80-\xFF]/', $value ) ) {
 			return '=?UTF-8?B?' . base64_encode( $value ) . '?='; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- RFC 2047 mandates base64.
 		}
 		return $value;
+	}
+
+	/**
+	 * Strip CR/LF/NUL from an address-style header value (From email, To, Cc,
+	 * Bcc, Reply-To). These values don't pass through encode_header(), so they
+	 * are sanitized here to prevent MIME header injection.
+	 *
+	 * @param string $value Raw address value.
+	 * @return string
+	 */
+	protected function header_addr( $value ) {
+		return str_replace( array( "\r", "\n", "\0" ), '', (string) $value );
 	}
 
 	/**
@@ -487,19 +507,20 @@ abstract class SendForce_API_Mailer {
 		$has_attachments = ! empty( $args['attachments'] );
 
 		// ---- Top-level headers (everything except Content-Type) ----
-		$from_name = $this->encode_header( (string) $args['from_name'] );
-		$from      = $from_name ? ( $from_name . ' <' . $args['from_email'] . '>' ) : $args['from_email'];
+		$from_name  = $this->encode_header( (string) $args['from_name'] );
+		$from_email = $this->header_addr( (string) $args['from_email'] );
+		$from       = $from_name ? ( $from_name . ' <' . $from_email . '>' ) : $from_email;
 
 		$headers  = 'From: ' . $from . "\r\n";
-		$headers .= 'To: ' . implode( ', ', $args['to'] ) . "\r\n";
+		$headers .= 'To: ' . implode( ', ', array_map( array( $this, 'header_addr' ), (array) $args['to'] ) ) . "\r\n";
 		if ( ! empty( $args['cc'] ) ) {
-			$headers .= 'Cc: ' . implode( ', ', $args['cc'] ) . "\r\n";
+			$headers .= 'Cc: ' . implode( ', ', array_map( array( $this, 'header_addr' ), (array) $args['cc'] ) ) . "\r\n";
 		}
 		if ( $args['include_bcc'] && ! empty( $args['bcc'] ) ) {
-			$headers .= 'Bcc: ' . implode( ', ', $args['bcc'] ) . "\r\n";
+			$headers .= 'Bcc: ' . implode( ', ', array_map( array( $this, 'header_addr' ), (array) $args['bcc'] ) ) . "\r\n";
 		}
 		if ( ! empty( $args['reply_to'] ) ) {
-			$headers .= 'Reply-To: ' . $args['reply_to'] . "\r\n";
+			$headers .= 'Reply-To: ' . $this->header_addr( (string) $args['reply_to'] ) . "\r\n";
 		}
 		$headers .= 'Subject: ' . $this->encode_header( (string) $args['subject'] ) . "\r\n";
 		$headers .= "MIME-Version: 1.0\r\n";
