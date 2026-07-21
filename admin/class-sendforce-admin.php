@@ -61,6 +61,7 @@ class SendForce_Admin {
 		add_action( 'admin_init', array( $this, 'handle_actions' ) );
 		add_action( 'admin_notices', array( $this, 'show_conflict_notice' ) );
 		add_action( 'admin_notices', array( $this, 'show_update_welcome_notice' ) );
+		add_action( 'admin_notices', array( $this, 'show_credential_recovery_notice' ) );
 		add_action( 'wp_ajax_sendforce_dismiss_update_welcome', array( $this, 'ajax_dismiss_update_welcome' ) );
 
 		// On SendForce's own admin screens, suppress every other plugin's
@@ -201,8 +202,11 @@ class SendForce_Admin {
 		remove_all_actions( 'user_admin_notices' );
 		remove_all_actions( 'network_admin_notices' );
 
-		// Re-attach our own notices so they still appear on our pages.
+		// Re-attach our own notices so they still appear on our pages. The
+		// credential warning especially must survive here — the Settings tab is
+		// exactly where the user goes to re-enter the password it asks for.
 		add_action( 'admin_notices', array( $this, 'show_conflict_notice' ) );
+		add_action( 'admin_notices', array( $this, 'show_credential_recovery_notice' ) );
 	}
 
 	/**
@@ -374,26 +378,111 @@ class SendForce_Admin {
 				printf( esc_html__( 'updated to v%s.', 'sendforce-mail-relay' ), esc_html( $current_ver ) );
 				?>
 				&nbsp;
-				<a href="<?php echo esc_url( $whats_new_url ); ?>" class="button button-small">
+				<a href="<?php echo esc_url( $whats_new_url ); ?>" class="button button-small sendforce-welcome-cta">
 					<?php esc_html_e( "See what's new", 'sendforce-mail-relay' ); ?>
 				</a>
 			</p>
 		</div>
 		<script>
 		( function () {
+			var nonce = '<?php echo esc_js( wp_create_nonce( 'sendforce_nonce' ) ); ?>';
+			// Mark this version's welcome notice as seen for the current user.
+			// Uses sendBeacon so the request survives even when the click also
+			// navigates the page away (the "See what's new" button).
+			function sendforceMarkSeen( version ) {
+				var fd = new FormData();
+				fd.append( 'action', 'sendforce_dismiss_update_welcome' );
+				fd.append( 'nonce', nonce );
+				fd.append( 'version', version || '' );
+				if ( navigator.sendBeacon ) {
+					navigator.sendBeacon( ajaxurl, fd );
+				} else {
+					fetch( ajaxurl, { method: 'POST', credentials: 'same-origin', keepalive: true, body: fd } );
+				}
+			}
 			document.querySelectorAll( '.sendforce-welcome-notice' ).forEach( function ( el ) {
+				var v = el.getAttribute( 'data-sendforce-version' ) || '';
 				el.addEventListener( 'click', function ( e ) {
-					if ( ! e.target.classList.contains( 'notice-dismiss' ) ) return;
-					var v = el.getAttribute( 'data-sendforce-version' ) || '';
-					var fd = new FormData();
-					fd.append( 'action', 'sendforce_dismiss_update_welcome' );
-					fd.append( 'nonce',  '<?php echo esc_js( wp_create_nonce( 'sendforce_nonce' ) ); ?>' );
-					fd.append( 'version', v );
-					fetch( ajaxurl, { method: 'POST', credentials: 'same-origin', body: fd } );
+					// Dismiss both on the core "X" and on the "See what's new"
+					// button — either action means the user has acknowledged it.
+					if ( e.target.classList.contains( 'notice-dismiss' ) ||
+						 e.target.closest( '.sendforce-welcome-cta' ) ) {
+						sendforceMarkSeen( v );
+					}
 				}, false );
 			});
 		} )();
 		</script>
+		<?php
+	}
+
+	/**
+	 * Warn when a stored credential can no longer be decrypted.
+	 *
+	 * Before 1.0.35 the encryption key was derived from wp_salt('auth'). If the
+	 * site's salts were rotated — a security plugin's "regenerate security
+	 * keys", a host migration, a staging push — every stored password became
+	 * permanently unreadable. decrypt_password() fails closed, so the connection
+	 * still LOOKS configured while silently sending with an empty password, and
+	 * users blamed whichever plugin update happened to follow. Surfacing it
+	 * explicitly turns a silent mail outage into a one-line fix.
+	 *
+	 * The scan decrypts stored secrets, so the result is cached for an hour
+	 * rather than repeated on every admin page load.
+	 */
+	public function show_credential_recovery_notice() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		$broken = get_transient( 'sendforce_broken_credentials' );
+		if ( false === $broken ) {
+			$broken      = array();
+			$connections = get_option( 'sendforce_connections', array() );
+			if ( is_array( $connections ) ) {
+				foreach ( $connections as $conn ) {
+					if ( ! is_array( $conn ) ) {
+						continue;
+					}
+					foreach ( array( 'password', 'api_key' ) as $field ) {
+						if ( '' === (string) ( $conn[ $field ] ?? '' ) ) {
+							continue;
+						}
+						SendForce_Mailer::$last_decrypt_failed = false;
+						SendForce_Mailer::decrypt_password( (string) $conn[ $field ] );
+						if ( SendForce_Mailer::$last_decrypt_failed ) {
+							$broken[] = (string) ( $conn['label'] ?? $conn['id'] ?? '' );
+							break;
+						}
+					}
+				}
+			}
+			$broken = array_values( array_unique( array_filter( $broken ) ) );
+			set_transient( 'sendforce_broken_credentials', $broken, HOUR_IN_SECONDS );
+		}
+
+		if ( empty( $broken ) || ! is_array( $broken ) ) {
+			return;
+		}
+
+		$settings_url = admin_url( 'admin.php?page=sendforce-mail-relay&tab=settings' );
+		?>
+		<div class="notice notice-error">
+			<p>
+				<strong><?php esc_html_e( 'SendForce Mail Relay:', 'sendforce-mail-relay' ); ?></strong>
+				<?php
+				printf(
+					/* translators: %s: comma-separated connection names */
+					esc_html__( 'The saved credentials for %s can no longer be read, so email sending will fail. This happens when a site\'s security keys/salts are regenerated (by a security plugin, host migration or site clone), which invalidates previously encrypted passwords.', 'sendforce-mail-relay' ),
+					'<strong>' . esc_html( implode( ', ', $broken ) ) . '</strong>'
+				);
+				?>
+				&nbsp;
+				<a href="<?php echo esc_url( $settings_url ); ?>" class="button button-small">
+					<?php esc_html_e( 'Re-enter password', 'sendforce-mail-relay' ); ?>
+				</a>
+			</p>
+		</div>
 		<?php
 	}
 
@@ -1191,9 +1280,16 @@ class SendForce_Admin {
 		if ( 'phpmail' === $provider ) {
 			// PHP Mail — no config required. Allow test to proceed.
 		} elseif ( 'api' === $connection_type && 'other' !== $provider ) {
-			// API mode — check for API key.
-			$decrypted_api_key = SendForce_Mailer::decrypt_password( $active['api_key'] ?? '' );
-			if ( empty( $decrypted_api_key ) ) {
+			// API mode — check for API key. Distinguish "never entered" from
+			// "stored but unreadable": telling someone their key is missing
+			// when it is actually present-but-undecryptable sends them looking
+			// in the wrong place entirely.
+			SendForce_Mailer::$last_decrypt_failed = false;
+			$decrypted_api_key                     = SendForce_Mailer::decrypt_password( $active['api_key'] ?? '' );
+			if ( SendForce_Mailer::$last_decrypt_failed ) {
+				wp_send_json_error( __( 'Your saved API key could not be decrypted. This happens when a site\'s security keys/salts are regenerated — by a security plugin, a host migration or a site clone — which invalidates previously encrypted credentials. Please re-enter your API key in Settings and save again.', 'sendforce-mail-relay' ) );
+			}
+			if ( '' === (string) $decrypted_api_key ) {
 				wp_send_json_error(
 					sprintf(
 						/* translators: %s: Provider name */
@@ -1208,10 +1304,15 @@ class SendForce_Admin {
 				wp_send_json_error( __( 'No email connection is configured. Please go to Settings > Active Email Connections and add a connection first.', 'sendforce-mail-relay' ) );
 			}
 
-			// Verify password decryption works.
-			$decrypted_pass = SendForce_Mailer::decrypt_password( $active['password'] ?? '' );
-			if ( ! empty( $active['auth'] ) && empty( $decrypted_pass ) ) {
-				wp_send_json_error( __( 'SMTP password could not be decrypted. Please re-enter your password in the connection settings and save again.', 'sendforce-mail-relay' ) );
+			// Verify password decryption works. '' === comparison rather than
+			// empty(), which would also flag the literal password "0".
+			SendForce_Mailer::$last_decrypt_failed = false;
+			$decrypted_pass                        = SendForce_Mailer::decrypt_password( $active['password'] ?? '' );
+			if ( SendForce_Mailer::$last_decrypt_failed ) {
+				wp_send_json_error( __( 'Your saved SMTP password could not be decrypted. This happens when a site\'s security keys/salts are regenerated — by a security plugin, a host migration or a site clone — which invalidates previously encrypted credentials. Please re-enter your password in Settings and save again.', 'sendforce-mail-relay' ) );
+			}
+			if ( ! empty( $active['auth'] ) && '' === (string) $decrypted_pass ) {
+				wp_send_json_error( __( 'No SMTP password is saved for this connection. Please enter your password in Settings and save again.', 'sendforce-mail-relay' ) );
 			}
 		}
 
@@ -1685,8 +1786,14 @@ class SendForce_Admin {
 			'gmail_client_id'      => sanitize_text_field( wp_unslash( $_POST['gmail_client_id'] ?? '' ) ),
 		);
 
-		$new_password = sanitize_text_field( wp_unslash( $_POST['password'] ?? '' ) );
-		$new_api_key  = sanitize_text_field( wp_unslash( $_POST['api_key'] ?? '' ) );
+		// Secrets are NOT run through sanitize_text_field(): it strips tags,
+		// removes %xx octets and collapses whitespace, silently corrupting any
+		// password or API key containing < > or % before it is encrypted. These
+		// values are stored encrypted and never rendered as HTML, so only the
+		// slashes added by WordPress are removed. Trim guards against the
+		// trailing newline users pick up when copy-pasting keys.
+		$new_password = trim( (string) wp_unslash( $_POST['password'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$new_api_key  = trim( (string) wp_unslash( $_POST['api_key'] ?? '' ) );  // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
 		// Server-side guard against the most common Microsoft 365 / Gmail
 		// setup mistake: pasting the Azure "Secret ID" column (a GUID) into
@@ -1736,6 +1843,11 @@ class SendForce_Admin {
 
 		update_option( 'sendforce_connections', $connections );
 
+		// Credentials just changed — drop the cached scan so the "cannot read
+		// your credentials" notice clears immediately after a re-entered
+		// password instead of lingering for up to an hour.
+		delete_transient( 'sendforce_broken_credentials' );
+
 		// Auto-set as default connection if none is configured yet.
 		$settings         = get_option( 'sendforce_settings', array() );
 		$auto_set_default = false;
@@ -1783,6 +1895,7 @@ class SendForce_Admin {
 			)
 		);
 		update_option( 'sendforce_connections', $connections );
+		delete_transient( 'sendforce_broken_credentials' );
 
 		// If the deleted connection was set as default or fallback, clear it.
 		$settings = get_option( 'sendforce_settings', array() );

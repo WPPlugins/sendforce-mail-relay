@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.0
-Stable tag: 1.0.34
+Stable tag: 1.0.35
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -331,7 +331,14 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.0.35 =
+* Fixed: Saved SMTP passwords and API keys could become permanently unreadable if the site's security keys/salts were regenerated (by a security plugin, host migration or site clone). Credentials are now encrypted with a dedicated key that does not change with the salts, so they survive these events. Existing credentials are migrated automatically — no need to re-enter anything.
+* Fixed: Passwords and API keys containing `<`, `>` or `%` were silently corrupted when saved, causing authentication failures that looked like a wrong password.
+* Added: A clear admin warning when a stored credential cannot be decrypted, instead of silently attempting to send with an empty password.
+* Fixed: The "updated to vX" notice now dismisses permanently when you click "See what's new", not only when using the small dismiss button.
+
 = 1.0.34 =
+* UI: Redesigned the admin top navigation — tabs are now grouped by purpose (Overview, Setup, Activity, What's New) with subtle dividers, and the active tab uses a clearer brand-coloured highlight.
 * Compliance: Set the WordPress.org listing display name to "SendForce Mail SMTP Relay - SMTP and Email API" — it no longer uses the discouraged "Free" / "WP" / "Plugin" terms or third-party trademarks.
 * Security: Hardened the Amazon SES and Gmail raw-MIME send path against email header injection — CR/LF characters are now stripped from every address (To/Cc/Bcc/Reply-To/From) and the subject, closing a path where untrusted input passed into wp_mail() could inject a Bcc or extra recipients.
 * Fix: Encrypted credential storage no longer corrupts roughly 1 in 4,400 saved secrets. The encryption IV is now length-delimited instead of joined to the ciphertext with "::" (which could collide with a binary IV). Existing saved credentials keep working, and decryption now fails closed on a damaged value instead of returning it.
@@ -556,17 +563,5 @@ Refined the WordPress.org listing title to surface "SMTP" inside the brand for b
 = 1.0.8 =
 Adds real automatic fallback connection logic — when your primary mail send fails, SendForce retries via the fallback connection automatically. Works across any combination of SMTP and API providers.
 
-= 1.0.7 =
-SEO-focused release: updated the public WordPress.org display name to match common SMTP / email-API search terms. Polished connection action buttons. No functional changes.
-
-= 1.0.4 =
-WordPress.org compliance release: comprehensive External Services documentation, Chart.js 4.5.0, removed inline scripts/styles, surfaced real provider error messages, hardened secret redaction.
-
-= 1.0.3 =
-Developer-focused release: WP-CLI commands, action/filter hooks, WP_DEBUG_LOG mirroring, raw API request/response capture, log export (CSV/JSON), and a "Copy Debug Info" button for support tickets.
-
-= 1.0.1 =
-Bug fixes, 5 new providers (SendLayer, Mailjet, MailerSend, Mandrill, Resend), Microsoft 365 & Gmail API support, new notification channels, and provider logos.
-
-= 1.0.0 =
-Initial release of SendForce Mail Relay.
+= 1.0.7 and earlier =
+Initial release through 1.0.7: core SMTP and email-API sending, additional providers (SendLayer, Mailjet, MailerSend, Mandrill, Resend), Microsoft 365 and Gmail API support, WP-CLI commands, developer hooks, log export, and External Services documentation. See CHANGELOG.md for the full detail.

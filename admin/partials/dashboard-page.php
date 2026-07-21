@@ -16,38 +16,44 @@ if ( ! in_array( $sendforce_current_tab, $sendforce_allowed_tabs, true ) ) {
 	$sendforce_current_tab = 'dashboard';
 }
 
+// Tabs are grouped by purpose — Overview | Setup | Activity | What's New.
+// A 'group_start' flag renders a thin divider before that item so the bar
+// reads as organized clusters rather than one flat list.
 $sendforce_nav_items = array(
 	'dashboard'  => array(
 		'label' => __( 'Dashboard', 'sendforce-mail-relay' ),
 		'icon'  => 'dashicons-dashboard',
 	),
 	'settings'   => array(
-		'label' => __( 'Settings', 'sendforce-mail-relay' ),
-		'icon'  => 'dashicons-admin-generic',
+		'label'       => __( 'Settings', 'sendforce-mail-relay' ),
+		'icon'        => 'dashicons-admin-generic',
+		'group_start' => true,
 	),
-	'email-log'  => array(
-		'label' => __( 'Email Log', 'sendforce-mail-relay' ),
-		'icon'  => 'dashicons-list-view',
-	),
-	'queue'      => array(
-		'label' => __( 'Queue', 'sendforce-mail-relay' ),
-		'icon'  => 'dashicons-update',
+	'routing'    => array(
+		'label' => __( 'Routing', 'sendforce-mail-relay' ),
+		'icon'  => 'dashicons-randomize',
 	),
 	'email-test' => array(
 		'label' => __( 'Email Test', 'sendforce-mail-relay' ),
 		'icon'  => 'dashicons-email',
 	),
-	'routing'    => array(
-		'label' => __( 'Routing', 'sendforce-mail-relay' ),
-		'icon'  => 'dashicons-randomize',
+	'email-log'  => array(
+		'label'       => __( 'Email Log', 'sendforce-mail-relay' ),
+		'icon'        => 'dashicons-list-view',
+		'group_start' => true,
+	),
+	'queue'      => array(
+		'label' => __( 'Queue', 'sendforce-mail-relay' ),
+		'icon'  => 'dashicons-update',
 	),
 	'alerts'     => array(
 		'label' => __( 'Alerts', 'sendforce-mail-relay' ),
 		'icon'  => 'dashicons-bell',
 	),
 	'upcoming'   => array(
-		'label' => __( 'What\'s New', 'sendforce-mail-relay' ),
-		'icon'  => 'dashicons-megaphone',
+		'label'       => __( 'What\'s New', 'sendforce-mail-relay' ),
+		'icon'        => 'dashicons-megaphone',
+		'group_start' => true,
 	),
 );
 ?>
@@ -65,6 +71,9 @@ $sendforce_nav_items = array(
 				</div>
 				<nav class="sendforce-nav">
 					<?php foreach ( $sendforce_nav_items as $sendforce_tab_key => $sendforce_tab_info ) : ?>
+							<?php if ( ! empty( $sendforce_tab_info['group_start'] ) ) : ?>
+								<span class="sendforce-nav-divider" aria-hidden="true"></span>
+							<?php endif; ?>
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=sendforce-mail-relay&tab=' . $sendforce_tab_key ) ); ?>"
 						   class="sendforce-nav-item <?php echo esc_attr( $sendforce_current_tab === $sendforce_tab_key ? 'active' : '' ); ?>">
 							<span class="dashicons <?php echo esc_attr( $sendforce_tab_info['icon'] ); ?>"></span>

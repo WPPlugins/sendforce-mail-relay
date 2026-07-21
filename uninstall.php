@@ -30,6 +30,8 @@ delete_option( 'smtpflow_connections' );
 delete_option( 'smtpflow_db_version' );
 delete_option( 'smtpflow_alerts' );
 delete_option( 'sendforce_conflict_dismissed' ); // Legacy — now uses transients.
+delete_option( 'sendforce_enc_key' );           // Credential encryption secret.
+delete_option( 'sendforce_enc_key_migrated' );
 
 // Delete per-plugin conflict dismiss transients.
 $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '_transient_smm_conflict_dismissed_%' OR option_name LIKE '_transient_timeout_smm_conflict_dismissed_%'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery

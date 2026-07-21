@@ -60,6 +60,18 @@ class SendForce_Mailer {
 	public static $last_send_used_fallback = false;
 
 	/**
+	 * Set when decrypt_password() was handed a value that is clearly encrypted
+	 * but could not be decrypted with either the current or the legacy key —
+	 * i.e. the credential is unrecoverable (almost always because the site's
+	 * salts were rotated before 1.0.35 made the key stable). The admin layer
+	 * reads this to warn the user to re-enter the password, instead of
+	 * silently attempting to send with an empty credential.
+	 *
+	 * @var bool
+	 */
+	public static $last_decrypt_failed = false;
+
+	/**
 	 * Human-readable label of the fallback connection used in the most recent
 	 * send (for display in the test-email success message).
 	 *
@@ -808,18 +820,29 @@ class SendForce_Mailer {
 			return '';
 		}
 
-		$key   = self::get_encryption_key();
 		$ivlen = openssl_cipher_iv_length( 'aes-256-cbc' );
+
+		// Try the current key first, then the legacy salt-derived key. Values
+		// written before 1.0.35 were encrypted with the salt-derived key, so
+		// both must be attempted before we declare the value unreadable.
+		$keys = array( self::get_encryption_key(), self::get_legacy_encryption_key() );
 
 		// Current scheme: "sf2:" + base64( IV(16) . ciphertext ).
 		if ( 0 === strpos( $encrypted_password, 'sf2:' ) ) {
 			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
 			$data = base64_decode( substr( $encrypted_password, 4 ), true );
 			if ( false === $data || strlen( $data ) <= $ivlen ) {
+				self::$last_decrypt_failed = true;
 				return ''; // Encrypted but unparseable — fail closed.
 			}
-			$decrypted = openssl_decrypt( substr( $data, $ivlen ), 'aes-256-cbc', $key, 0, substr( $data, 0, $ivlen ) );
-			return false !== $decrypted ? $decrypted : '';
+			foreach ( $keys as $key ) {
+				$decrypted = openssl_decrypt( substr( $data, $ivlen ), 'aes-256-cbc', $key, 0, substr( $data, 0, $ivlen ) );
+				if ( false !== $decrypted ) {
+					return $decrypted;
+				}
+			}
+			self::$last_decrypt_failed = true;
+			return '';
 		}
 
 		// Legacy scheme: base64( IV . "::" . ciphertext ).
@@ -827,8 +850,14 @@ class SendForce_Mailer {
 		$data = base64_decode( $encrypted_password );
 		if ( false !== $data && false !== strpos( $data, '::' ) ) {
 			list( $iv, $cipher ) = explode( '::', $data, 2 );
-			$decrypted           = openssl_decrypt( $cipher, 'aes-256-cbc', $key, 0, $iv );
-			return false !== $decrypted ? $decrypted : '';
+			foreach ( $keys as $key ) {
+				$decrypted = openssl_decrypt( $cipher, 'aes-256-cbc', $key, 0, $iv );
+				if ( false !== $decrypted ) {
+					return $decrypted;
+				}
+			}
+			self::$last_decrypt_failed = true;
+			return '';
 		}
 
 		// No recognizable encryption markers — treat as legacy plaintext (values
@@ -839,11 +868,51 @@ class SendForce_Mailer {
 	}
 
 	/**
-	 * Get the encryption key derived from WordPress salts.
+	 * Get the encryption key used for NEW credentials.
+	 *
+	 * Derived from a dedicated random secret stored in the `sendforce_enc_key`
+	 * option rather than from wp_salt('auth'). Salts are rotatable — security
+	 * plugins ("regenerate security keys"), host migrations, staging pushes and
+	 * `wp config shuffle-salts` all change them. Because the salt-derived key
+	 * was the ONLY key before 1.0.35, any such rotation permanently destroyed
+	 * every stored password and API key, which surfaced to users as "the update
+	 * wiped my SMTP settings". This secret is generated once and never rotates,
+	 * so credentials now survive salt changes.
 	 *
 	 * @return string
 	 */
 	private static function get_encryption_key() {
+		$secret = get_option( 'sendforce_enc_key' );
+
+		if ( ! is_string( $secret ) || 64 !== strlen( $secret ) ) {
+			try {
+				$secret = bin2hex( random_bytes( 32 ) );
+			} catch ( Exception $e ) {
+				// No CSPRNG available — fall back to the legacy key rather than
+				// encrypting with a predictable secret.
+				return self::get_legacy_encryption_key();
+			}
+			// add_option() is a no-op if another request created the key first;
+			// re-reading afterwards guarantees every request agrees on the value.
+			add_option( 'sendforce_enc_key', $secret, '', 'yes' );
+			$stored = get_option( 'sendforce_enc_key' );
+			if ( is_string( $stored ) && 64 === strlen( $stored ) ) {
+				$secret = $stored;
+			}
+		}
+
+		return hash( 'sha256', $secret . 'sendforce' );
+	}
+
+	/**
+	 * The pre-1.0.35 salt-derived key. Decrypt-only — never used for new
+	 * values — so credentials written by older versions keep working and are
+	 * transparently re-encrypted with the stable key the next time they are
+	 * saved or the migration routine runs.
+	 *
+	 * @return string
+	 */
+	private static function get_legacy_encryption_key() {
 		return hash( 'sha256', wp_salt( 'auth' ) . 'sendforce' );
 	}
 

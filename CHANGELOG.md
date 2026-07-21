@@ -9,8 +9,56 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
+## = 1.0.35 =
+
+### Fixed — credentials lost when security keys/salts are regenerated
+
+Stored SMTP passwords and API keys were encrypted with a key derived from
+`wp_salt('auth')`. That salt is **rotatable**: security plugins offer
+"regenerate security keys", hosts rotate them during migrations, and site
+clones/staging pushes change them too. Whenever that happened, every stored
+credential became permanently undecryptable. Because decryption fails closed,
+the connection still *looked* configured while sending with an empty password —
+so mail silently stopped working, and users understandably blamed whichever
+plugin update happened to come next.
+
+Credentials are now encrypted with a dedicated random secret stored in the
+`sendforce_enc_key` option, which never rotates. The old salt-derived key is
+retained as a **decrypt-only fallback**, and a one-time migration re-encrypts
+existing credentials under the stable key on upgrade. Nothing needs to be
+re-entered, and future salt rotations are harmless.
+
+Values that genuinely cannot be decrypted are left untouched rather than
+overwritten, so a partially broken install never loses data it might still
+recover.
+
+### Fixed — passwords containing `<`, `>` or `%` were corrupted on save
+
+Secrets were run through `sanitize_text_field()`, which strips HTML tags,
+removes `%xx` octets and collapses whitespace. Any password or API key
+containing those characters was silently altered before encryption, so the
+value stored was not the value typed — surfacing as an authentication failure
+that looked like a wrong password. Secrets are now stored verbatim (they are
+encrypted at rest and never rendered as HTML), with only surrounding
+whitespace trimmed to catch copy-paste newlines.
+
+### Added — warning when a credential cannot be read
+
+A dismissible admin notice now names any connection whose stored credential
+cannot be decrypted and links straight to Settings to re-enter it, turning a
+silent mail outage into a one-line fix.
+
+### Fixed — update notice would not go away
+
+The "SendForce Mail Relay updated to vX" notice only recorded itself as seen
+when dismissed via the small "×" button. Clicking **See what's new** navigated
+away without marking it seen, so it reappeared on the next page load. The
+button now also dismisses it permanently, using `navigator.sendBeacon` so the
+request survives the navigation it triggers.
+
 ## = 1.0.34 =
 
+* UI: **Redesigned the admin top navigation.** The tabs are now grouped by purpose with thin dividers — Overview (Dashboard) | Setup (Settings, Routing, Email Test) | Activity (Email Log, Queue, Alerts) | What's New — so the bar reads as organized sections rather than one flat row. The active tab now uses a brand-coloured highlight (tinted pill, teal icon, faint outline) instead of a flat gray box, hover/focus states are refined, and the version badge is a subtle pill. Group dividers tighten automatically in the icon-only width.
 * Compliance: **Display name finalized.** Set the WordPress.org listing display name to "SendForce Mail SMTP Relay - SMTP and Email API" — it no longer uses the discouraged "Free" / "WP" / "Plugin" terms or any third-party trademarks. The internal product brand and `Plugin Name` header remain "SendForce Mail Relay".
 * Security: **MIME header-injection guard on the Amazon SES / Gmail raw-MIME path.** `build_raw_mime()` assembled RFC 2822 headers by concatenation, and `encode_header()` only neutralized non-ASCII values; the To/Cc/Bcc/Reply-To/From address headers were not sanitized at all. A component forwarding untrusted input into `wp_mail()` (e.g. a contact form) could therefore inject a CR/LF and add a `Bcc:`, an extra `To:`, or a forged body to the raw message SES/Gmail sends — a path that bypasses PHPMailer's normal CRLF protection. CR/LF/NUL are now stripped from every header-bound value (subject and from-name via `encode_header()`, addresses via a new `header_addr()` helper).
 * Fix: **Encrypted credential storage could intermittently corrupt a stored secret.** `encrypt_password()` joined the 16-byte binary IV to the ciphertext with the literal delimiter `::`, and `decrypt_password()` split on it — so an IV that happened to contain the bytes `0x3A3A` (~1 in 4,400) split mid-IV and failed to decrypt, silently breaking that connection's authentication. The format is now `sf2:` + base64(IV . ciphertext) with the fixed-length IV sliced off by length, eliminating the collision. Credentials saved in the old format still decrypt (and migrate to the new format the next time they're saved), and decryption now fails closed — returning an empty string on a damaged/tampered value rather than leaking the raw ciphertext as if it were the password.
