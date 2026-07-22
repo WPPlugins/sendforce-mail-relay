@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.0
-Stable tag: 1.0.35
+Stable tag: 1.0.36
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -67,7 +67,7 @@ Reliable SMTP and email-API delivery for WordPress, with email logging, queue, r
 * **Failure alerts** — push delivery failures to Telegram, Slack, Discord, Microsoft Teams, Google Chat, Pushover, or any custom webhook.
 * **Sender Identity override** — force every email to use a custom From name and From address site-wide.
 * **Conflict detection** — warns you if another SMTP plugin (WP Mail SMTP, FluentSMTP, Easy WP SMTP, Post SMTP, etc.) is active so you can deactivate it before things break.
-* **Encrypted credential storage** — SMTP passwords and API keys are encrypted at rest using AES-256-CBC with WordPress security salts.
+* **Encrypted credential storage** — SMTP passwords and API keys are encrypted at rest using AES-256-CBC with a dedicated per-site key, so they survive security-key/salt regeneration.
 * **WP-CLI commands** — `wp sendforce test`, `wp sendforce queue process`, `wp sendforce log list`, `wp sendforce sysinfo`.
 * **Developer hooks** — `sendforce_before_send`, `sendforce_after_send`, `sendforce_log_entry`, `sendforce_api_request`, `sendforce_api_response` for extending the plugin without forking.
 * **`WP_DEBUG_LOG` integration** — optional mirroring of SMTP and API debug output to `debug.log`.
@@ -96,7 +96,7 @@ Yes. You need access to an SMTP server or a transactional email provider account
 
 = Is my SMTP password or API key stored securely? =
 
-Yes. All credentials are encrypted using AES-256-CBC encryption with a key derived from your WordPress security salts before being stored in the database.
+Yes. All credentials are encrypted using AES-256-CBC encryption before being stored in the database. The encryption key is a dedicated random secret generated once for your site, so regenerating your WordPress security keys/salts (via a security plugin, host migration or site clone) no longer invalidates your saved passwords.
 
 = What does the email queue do? =
 
@@ -331,9 +331,10 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
-= 1.0.35 =
+= 1.0.36 =
 * Fixed: Saved SMTP passwords and API keys could become permanently unreadable if the site's security keys/salts were regenerated (by a security plugin, host migration or site clone). Credentials are now encrypted with a dedicated key that does not change with the salts, so they survive these events. Existing credentials are migrated automatically — no need to re-enter anything.
 * Fixed: Passwords and API keys containing `<`, `>` or `%` were silently corrupted when saved, causing authentication failures that looked like a wrong password.
+* Fixed: The same corruption affected notification-channel secrets (Telegram/Slack bot token, Pushover keys) and the Amazon SES access key; these are now stored verbatim, and the Alerts screen escapes them properly on output.
 * Added: A clear admin warning when a stored credential cannot be decrypted, instead of silently attempting to send with an empty password.
 * Fixed: The "updated to vX" notice now dismisses permanently when you click "See what's new", not only when using the small dismiss button.
 

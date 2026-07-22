@@ -9,7 +9,7 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
-## = 1.0.35 =
+## = 1.0.36 =
 
 ### Fixed — credentials lost when security keys/salts are regenerated
 
@@ -41,6 +41,19 @@ value stored was not the value typed — surfacing as an authentication failure
 that looked like a wrong password. Secrets are now stored verbatim (they are
 encrypted at rest and never rendered as HTML), with only surrounding
 whitespace trimmed to catch copy-paste newlines.
+
+### Fixed — alert-channel secrets corrupted on save, and hardened their output
+
+The same `sanitize_text_field()` corruption applied to notification-channel
+credentials (Telegram/Slack bot token, Pushover user key and API token) and the
+Amazon SES access key. These are now stored verbatim like every other secret.
+
+Because channel settings are also emitted into the Alerts screen as JSON for the
+JavaScript UI, removing input-side tag stripping meant the escaping had to move
+to the output: `wp_json_encode()` there now uses `JSON_HEX_TAG | JSON_HEX_AMP |
+JSON_HEX_APOS | JSON_HEX_QUOT`, matching how core encodes
+`wp_localize_script()` data. Without it a stored value containing `</script>`
+could terminate the inline script block early.
 
 ### Added — warning when a credential cannot be read
 

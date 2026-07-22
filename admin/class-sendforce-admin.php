@@ -419,7 +419,7 @@ class SendForce_Admin {
 	/**
 	 * Warn when a stored credential can no longer be decrypted.
 	 *
-	 * Before 1.0.35 the encryption key was derived from wp_salt('auth'). If the
+	 * Before 1.0.36 the encryption key was derived from wp_salt('auth'). If the
 	 * site's salts were rotated — a security plugin's "regenerate security
 	 * keys", a host migration, a staging push — every stored password became
 	 * permanently unreadable. decrypt_password() fails closed, so the connection
@@ -1579,9 +1579,18 @@ class SendForce_Admin {
 
 		$data = array();
 
+		// Channel secrets are NOT run through sanitize_text_field(): it strips
+		// tags, removes %xx octets and collapses whitespace, silently corrupting
+		// any token containing < > or %. Telegram and Pushover issue tokens from
+		// a restricted character set today, so nothing is corrupted yet, but this
+		// keeps them consistent with the connection secrets in ajax_save_conn().
+		// They are echoed back to the page only as JSON, escaped there with
+		// JSON_HEX_TAG (see admin/partials/tabs/alerts-tab.php), never as raw
+		// HTML. Trim guards against the trailing newline users pick up when
+		// copy-pasting tokens.
 		switch ( $channel ) {
 			case 'telegram':
-				$data['bot_token'] = sanitize_text_field( wp_unslash( $_POST['bot_token'] ?? '' ) );
+				$data['bot_token'] = trim( (string) wp_unslash( $_POST['bot_token'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 				$data['chat_id']   = sanitize_text_field( wp_unslash( $_POST['chat_id'] ?? '' ) );
 				break;
 			case 'slack':
@@ -1592,8 +1601,8 @@ class SendForce_Admin {
 				$data['webhook_url'] = esc_url_raw( wp_unslash( $_POST['webhook_url'] ?? '' ) );
 				break;
 			case 'pushover':
-				$data['user_key']  = sanitize_text_field( wp_unslash( $_POST['user_key'] ?? '' ) );
-				$data['api_token'] = sanitize_text_field( wp_unslash( $_POST['api_token'] ?? '' ) );
+				$data['user_key']  = trim( (string) wp_unslash( $_POST['user_key'] ?? '' ) );  // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+				$data['api_token'] = trim( (string) wp_unslash( $_POST['api_token'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 				break;
 		}
 
@@ -1656,10 +1665,13 @@ class SendForce_Admin {
 		$saved_channel    = $saved_settings['channels'][ $channel ] ?? array();
 		$channel_settings = array();
 
+		// Secrets are unslashed and trimmed but not sanitized, for the reasons
+		// given in ajax_save_channel(). A value corrupted here would make the
+		// test fail against credentials that actually work.
 		switch ( $channel ) {
 			case 'telegram':
 				$channel_settings['bot_token'] = isset( $_POST['bot_token'] ) && '' !== $_POST['bot_token']
-					? sanitize_text_field( wp_unslash( $_POST['bot_token'] ) )
+					? trim( (string) wp_unslash( $_POST['bot_token'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 					: ( $saved_channel['bot_token'] ?? '' );
 				$channel_settings['chat_id']   = isset( $_POST['chat_id'] ) && '' !== $_POST['chat_id']
 					? sanitize_text_field( wp_unslash( $_POST['chat_id'] ) )
@@ -1676,10 +1688,10 @@ class SendForce_Admin {
 				break;
 			case 'pushover':
 				$channel_settings['user_key']  = isset( $_POST['user_key'] ) && '' !== $_POST['user_key']
-					? sanitize_text_field( wp_unslash( $_POST['user_key'] ) )
+					? trim( (string) wp_unslash( $_POST['user_key'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 					: ( $saved_channel['user_key'] ?? '' );
 				$channel_settings['api_token'] = isset( $_POST['api_token'] ) && '' !== $_POST['api_token']
-					? sanitize_text_field( wp_unslash( $_POST['api_token'] ) )
+					? trim( (string) wp_unslash( $_POST['api_token'] ) ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 					: ( $saved_channel['api_token'] ?? '' );
 				break;
 		}
@@ -1766,6 +1778,15 @@ class SendForce_Admin {
 		$raw_mg_region   = sanitize_text_field( wp_unslash( $_POST['mailgun_region'] ?? 'us' ) );
 		$raw_ses_region  = sanitize_text_field( wp_unslash( $_POST['ses_region'] ?? 'us-east-1' ) );
 
+		// The SES Access Key ID is a credential, so it gets the same handling as
+		// the password and API key below rather than sanitize_text_field(). AWS
+		// issues these as 20 uppercase alphanumerics, so nothing is corrupted
+		// today; this keeps every secret on the screen consistent. Unlike the
+		// password it is stored in the clear and sent to the admin JS, but only
+		// through wp_localize_script(), which core encodes with JSON_HEX_TAG —
+		// it is never echoed into HTML.
+		$new_ses_access_key = trim( (string) wp_unslash( $_POST['ses_access_key'] ?? '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
 		$data = array(
 			'label'                => sanitize_text_field( wp_unslash( $_POST['label'] ?? '' ) ),
 			'provider'             => sanitize_text_field( wp_unslash( $_POST['provider'] ?? 'other' ) ),
@@ -1776,7 +1797,7 @@ class SendForce_Admin {
 			'auth'                 => ! empty( $_POST['auth'] ) && 'true' === sanitize_text_field( wp_unslash( $_POST['auth'] ) ),
 			'username'             => sanitize_text_field( wp_unslash( $_POST['username'] ?? '' ) ),
 			'ses_region'           => $raw_ses_region,
-			'ses_access_key'       => sanitize_text_field( wp_unslash( $_POST['ses_access_key'] ?? '' ) ),
+			'ses_access_key'       => $new_ses_access_key,
 			'mailgun_domain'       => sanitize_text_field( wp_unslash( $_POST['mailgun_domain'] ?? '' ) ),
 			'mailgun_region'       => in_array( $raw_mg_region, array( 'us', 'eu' ), true ) ? $raw_mg_region : 'us',
 			'smtpcom_channel'      => sanitize_text_field( wp_unslash( $_POST['smtpcom_channel'] ?? '' ) ),

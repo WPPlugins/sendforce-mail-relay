@@ -3,7 +3,7 @@
  * Plugin Name: SendForce Mail Relay
  * Plugin URI:  https://wordpress.org/plugins/sendforce-mail-relay/
  * Description: SMTP and email-API mailer for WordPress, with email logging, queue, retry, smart routing and failure alerts.
- * Version:     1.0.35
+ * Version:     1.0.36
  * Author:      Shipon Karmakar
  * Author URI:  https://profiles.wordpress.org/shiponkarmakar/
  * License:     GPL v2 or later
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Plugin constants.
  */
-define( 'SENDFORCE_VERSION', '1.0.35' );
+define( 'SENDFORCE_VERSION', '1.0.36' );
 define( 'SENDFORCE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SENDFORCE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'SENDFORCE_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -127,10 +127,10 @@ function sendforce_maybe_upgrade_db() {
 add_action( 'plugins_loaded', 'sendforce_maybe_upgrade_db', 5 );
 
 /**
- * One-time migration (1.0.35): re-encrypt stored credentials with the stable
+ * One-time migration (1.0.36): re-encrypt stored credentials with the stable
  * `sendforce_enc_key` secret instead of the rotatable wp_salt('auth') key.
  *
- * Before 1.0.35 the encryption key was derived purely from the site's auth
+ * Before 1.0.36 the encryption key was derived purely from the site's auth
  * salt, so anything that rotated salts — a security plugin's "regenerate
  * security keys", a host migration, a staging push — silently destroyed every
  * saved password and API key. Users experienced this as "updating the plugin
