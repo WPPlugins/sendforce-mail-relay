@@ -419,7 +419,7 @@ class SendForce_Admin {
 	/**
 	 * Warn when a stored credential can no longer be decrypted.
 	 *
-	 * Before 1.0.36 the encryption key was derived from wp_salt('auth'). If the
+	 * Before 1.0.37 the encryption key was derived from wp_salt('auth'). If the
 	 * site's salts were rotated — a security plugin's "regenerate security
 	 * keys", a host migration, a staging push — every stored password became
 	 * permanently unreadable. decrypt_password() fails closed, so the connection
@@ -732,18 +732,108 @@ class SendForce_Admin {
 				'nonce'       => wp_create_nonce( 'sendforce_nonce' ),
 				'connections' => $js_connections,
 				'strings'     => array(
+					// Pre-existing keys (kept for back-compat with the JS).
 					'sending'            => __( 'Sending...', 'sendforce-mail-relay' ),
 					'send_test'          => __( 'Send Test Email', 'sendforce-mail-relay' ),
 					'success'            => __( 'Test email sent successfully!', 'sendforce-mail-relay' ),
 					'error'              => __( 'Failed to send test email.', 'sendforce-mail-relay' ),
 					'confirm_delete'     => __( 'Are you sure you want to delete the selected items?', 'sendforce-mail-relay' ),
 					'confirm_del_conn'   => __( 'Delete this connection? This cannot be undone.', 'sendforce-mail-relay' ),
-					'saving'             => __( 'Saving...', 'sendforce-mail-relay' ),
+					'saving'             => __( 'Saving…', 'sendforce-mail-relay' ),
 					'deleting'           => __( 'Deleting...', 'sendforce-mail-relay' ),
 					'add_connection'     => __( 'Add Connection', 'sendforce-mail-relay' ),
 					'edit_connection'    => __( 'Edit Connection', 'sendforce-mail-relay' ),
 					'conn_saved'         => __( 'Connection saved successfully.', 'sendforce-mail-relay' ),
 					'conn_deleted'       => __( 'Connection deleted.', 'sendforce-mail-relay' ),
+
+					// Field labels (provider grid + connection form).
+					'show_less'          => __( 'Show Less', 'sendforce-mail-relay' ),
+					'show_all_providers' => __( 'Show All Providers', 'sendforce-mail-relay' ),
+					'username'           => __( 'Username', 'sendforce-mail-relay' ),
+					'password'           => __( 'Password', 'sendforce-mail-relay' ),
+					'api_key'            => __( 'API Key', 'sendforce-mail-relay' ),
+					/* translators: %s: the default username value for the selected provider. */
+					'default_for_provider' => __( 'Default for this provider: %s', 'sendforce-mail-relay' ),
+					'api_mode_desc'      => __( 'Send emails directly via the provider HTTP API. Faster and more reliable than SMTP.', 'sendforce-mail-relay' ),
+					'smtp_mode_desc'     => __( 'Send emails via the traditional SMTP protocol.', 'sendforce-mail-relay' ),
+
+					// Generic actions / confirm modal.
+					'confirm'            => __( 'Confirm', 'sendforce-mail-relay' ),
+					'confirm_generic'    => __( 'Are you sure? This action cannot be undone.', 'sendforce-mail-relay' ),
+					'ok'                 => __( 'OK', 'sendforce-mail-relay' ),
+					'save'               => __( 'Save', 'sendforce-mail-relay' ),
+					'edit'               => __( 'Edit', 'sendforce-mail-relay' ),
+					'delete'             => __( 'Delete', 'sendforce-mail-relay' ),
+					'edit_conn_aria'     => __( 'Edit connection', 'sendforce-mail-relay' ),
+					'delete_conn_aria'   => __( 'Delete connection', 'sendforce-mail-relay' ),
+					'save_connection'    => __( 'Save Connection', 'sendforce-mail-relay' ),
+					'validating'         => __( 'Validating data. Please wait…', 'sendforce-mail-relay' ),
+					'copied'             => __( 'Copied', 'sendforce-mail-relay' ),
+					'request_failed'     => __( 'Request failed. Please try again.', 'sendforce-mail-relay' ),
+					'request_failed_short' => __( 'Request failed.', 'sendforce-mail-relay' ),
+					'network_error'      => __( 'Network error', 'sendforce-mail-relay' ),
+					'network_error_msg'  => __( 'Could not reach the server. Please try again.', 'sendforce-mail-relay' ),
+
+					// Delete confirmations.
+					'del_conn_title'     => __( 'Delete Connection', 'sendforce-mail-relay' ),
+					'del_conn_msg'       => __( 'Are you sure you want to delete this connection? This action cannot be undone.', 'sendforce-mail-relay' ),
+					'err_del_conn'       => __( 'Error deleting connection.', 'sendforce-mail-relay' ),
+					'del_logs_title'     => __( 'Delete Selected Logs', 'sendforce-mail-relay' ),
+					/* translators: %d: number of selected log entries. */
+					'del_logs_msg_one'   => __( 'Are you sure you want to delete %d selected log? This action cannot be undone.', 'sendforce-mail-relay' ),
+					/* translators: %d: number of selected log entries. */
+					'del_logs_msg_many'  => __( 'Are you sure you want to delete %d selected logs? This action cannot be undone.', 'sendforce-mail-relay' ),
+					'del_queue_title'    => __( 'Delete Queue Item', 'sendforce-mail-relay' ),
+					'del_queue_msg'      => __( 'Are you sure you want to delete this queued email? This action cannot be undone.', 'sendforce-mail-relay' ),
+
+					// Connection save / test.
+					'err_save_conn'      => __( 'Error saving connection.', 'sendforce-mail-relay' ),
+					'err_save_settings'  => __( 'Error saving settings.', 'sendforce-mail-relay' ),
+					'send_test_short'    => __( 'Send Test', 'sendforce-mail-relay' ),
+					'err_send_test'      => __( 'Failed to send test.', 'sendforce-mail-relay' ),
+
+					// Debug / clipboard.
+					'collecting'         => __( 'Collecting…', 'sendforce-mail-relay' ),
+					'err_debug'          => __( 'Failed to collect debug info.', 'sendforce-mail-relay' ),
+					'copied_clipboard'   => __( 'Copied to clipboard ✓', 'sendforce-mail-relay' ),
+					'copy_manual'        => __( 'Could not auto-copy — select the text above and copy manually.', 'sendforce-mail-relay' ),
+
+					// Channel modal.
+					/* translators: %s: alert channel name (e.g. Telegram, Slack). */
+					'configure_channel'  => __( 'Configure %s', 'sendforce-mail-relay' ),
+
+					// OAuth (Gmail / Microsoft 365).
+					/* translators: %s: the connected account's email address. */
+					'connected_as'       => __( 'Connected as %s', 'sendforce-mail-relay' ),
+					'connected'          => __( 'Connected.', 'sendforce-mail-relay' ),
+					'reconnect'          => __( 'Reconnect', 'sendforce-mail-relay' ),
+					'oauth_orphaned'     => __( 'Connection has a stored OAuth token but the Client ID or Client Secret is missing. Re-enter your OAuth credentials and click Reconnect.', 'sendforce-mail-relay' ),
+					'oauth_not_connected' => __( 'Not connected. Save the connection, then click Connect.', 'sendforce-mail-relay' ),
+					'oauth_switch_api'   => __( 'Switch the connection to API mode above to use OAuth.', 'sendforce-mail-relay' ),
+					'oauth_connect'      => __( 'Connect with provider', 'sendforce-mail-relay' ),
+					'oauth_save_first_title' => __( 'Save the connection first', 'sendforce-mail-relay' ),
+					'oauth_save_first_msg' => __( 'Enter your Client ID and Client Secret, then click "Save Connection". After it\'s saved you can click "Connect with provider" to authorise.', 'sendforce-mail-relay' ),
+					'oauth_opening'      => __( 'Opening provider…', 'sendforce-mail-relay' ),
+					'oauth_start_fail_title' => __( 'Could not start authorisation', 'sendforce-mail-relay' ),
+					'oauth_start_fail_msg' => __( 'Failed to start OAuth flow.', 'sendforce-mail-relay' ),
+					'oauth_disconnect_title' => __( 'Disconnect this account?', 'sendforce-mail-relay' ),
+					'oauth_disconnect_msg' => __( 'You will need to reconnect to send via this connection. Stored OAuth tokens will be removed.', 'sendforce-mail-relay' ),
+					'disconnect'         => __( 'Disconnect', 'sendforce-mail-relay' ),
+					'oauth_disconnect_fail_title' => __( 'Disconnect failed', 'sendforce-mail-relay' ),
+					'oauth_disconnect_fail_msg' => __( 'Failed to disconnect.', 'sendforce-mail-relay' ),
+
+					// Queue / cleanup buttons.
+					'processing'         => __( 'Processing...', 'sendforce-mail-relay' ),
+					'queue_processed'    => __( 'Queue processed.', 'sendforce-mail-relay' ),
+					'queue_fail_title'   => __( 'Queue processing failed', 'sendforce-mail-relay' ),
+					'queue_fail_msg'     => __( 'Queue processing failed.', 'sendforce-mail-relay' ),
+					'clean_logs_title'   => __( 'Clean logs now?', 'sendforce-mail-relay' ),
+					'clean_logs_msg'     => __( 'This will immediately delete log entries older than your configured retention period. This action cannot be undone.', 'sendforce-mail-relay' ),
+					'clean_now'          => __( 'Clean Now', 'sendforce-mail-relay' ),
+					'cleaning'           => __( 'Cleaning...', 'sendforce-mail-relay' ),
+					'cleanup_complete'   => __( 'Cleanup complete.', 'sendforce-mail-relay' ),
+					'cleanup_fail_title' => __( 'Cleanup failed', 'sendforce-mail-relay' ),
+					'cleanup_fail_msg'   => __( 'Cleanup failed.', 'sendforce-mail-relay' ),
 				),
 			)
 		);

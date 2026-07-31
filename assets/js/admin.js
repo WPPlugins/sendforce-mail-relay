@@ -8,6 +8,19 @@
 (function( $ ) {
 	'use strict';
 
+	// i18n helper — read a localized string by key (registered via
+	// wp_localize_script() in class-sendforce-admin.php as sendForce.strings),
+	// falling back to the bundled English text when a key is unavailable.
+	// Trailing arguments replace %s / %d placeholders in order, so plural and
+	// interpolated strings stay translatable.
+	function sfT( key, fallback ) {
+		var str  = ( window.sendForce && sendForce.strings && sendForce.strings[ key ] ) || fallback;
+		var args = Array.prototype.slice.call( arguments, 2 );
+		return String( str ).replace( /%[sd]/g, function() {
+			return args.length ? args.shift() : '';
+		} );
+	}
+
 	$( document ).ready( function() {
 
 		// =========================================================
@@ -34,14 +47,14 @@
 								$card.css({ transition: 'opacity 0.3s ease, transform 0.3s ease', opacity: 1, transform: 'translateY(0)' });
 							}, i * 40 );
 						});
-						$btn.find( '.sendforce-expand-text' ).text( 'Show Less' );
+						$btn.find( '.sendforce-expand-text' ).text( sfT( 'show_less', 'Show Less' ) );
 					} else {
 						$extras.css({ transition: 'opacity 0.2s ease, transform 0.2s ease', opacity: 0, transform: 'translateY(-10px)' });
 						setTimeout( function() {
 							$wrap.removeClass( 'expanded' ).addClass( 'collapsed' );
 							$extras.css({ opacity: '', transform: '', transition: '' });
 						}, 220 );
-						$btn.find( '.sendforce-expand-text' ).text( 'Show All Providers' );
+						$btn.find( '.sendforce-expand-text' ).text( sfT( 'show_all_providers', 'Show All Providers' ) );
 					}
 				});
 
@@ -126,10 +139,10 @@
 				$( '#sf-conn-enc' ).val( 'tls' );
 				$( '#sf-conn-auth' ).prop( 'checked', true );
 				$( '#sf-conn-username' ).val( '' );
-				$( '#sf-conn-username-label' ).text( 'Username' );
+				$( '#sf-conn-username-label' ).text( sfT( 'username', 'Username' ) );
 				$( '#sf-conn-username-help' ).removeClass( 'sendforce-help-warning' ).hide().text( '' );
-				$( '#sf-conn-password-label' ).text( 'Password' );
-				$( '#sf-conn-apikey-label' ).text( 'API Key' );
+				$( '#sf-conn-password-label' ).text( sfT( 'password', 'Password' ) );
+				$( '#sf-conn-apikey-label' ).text( sfT( 'api_key', 'API Key' ) );
 			} else {
 
 				// Fetch provider defaults via AJAX.
@@ -146,15 +159,15 @@
 						$( '#sf-conn-auth' ).prop( 'checked', true );
 
 						// Update label text.
-						$( '#sf-conn-username-label' ).text( data.username_label || 'Username' );
-						$( '#sf-conn-password-label' ).text( data.password_label || 'Password' );
+						$( '#sf-conn-username-label' ).text( data.username_label || sfT( 'username', 'Username' ) );
+						$( '#sf-conn-password-label' ).text( data.password_label || sfT( 'password', 'Password' ) );
 
 						// Username help / default.
 						$( '#sf-conn-username-help' ).hide().text( '' );
 						if ( data.username_default ) {
 							$( '#sf-conn-username' ).val( data.username_default );
 							$( '#sf-conn-username-help' )
-								.text( 'Default for this provider: ' + data.username_default )
+								.text( sfT( 'default_for_provider', 'Default for this provider: %s', data.username_default ) )
 								.show();
 						} else if ( data.username_help ) {
 							$( '#sf-conn-username' ).val( '' );
@@ -227,11 +240,11 @@
 			if ( 'api' === type && hasApi ) {
 				$( '.sendforce-smtp-config-form' ).slideUp( 200 );
 				$( '.sendforce-api-config-form' ).slideDown( 200 );
-				$( '#sf-conn-desc' ).text( 'Send emails directly via the provider HTTP API. Faster and more reliable than SMTP.' );
+				$( '#sf-conn-desc' ).text( sfT( 'api_mode_desc', 'Send emails directly via the provider HTTP API. Faster and more reliable than SMTP.' ) );
 			} else {
 				$( '.sendforce-smtp-config-form' ).slideDown( 200 );
 				$( '.sendforce-api-config-form' ).slideUp( 200 );
-				$( '#sf-conn-desc' ).text( 'Send emails via the traditional SMTP protocol.' );
+				$( '#sf-conn-desc' ).text( sfT( 'smtp_mode_desc', 'Send emails via the traditional SMTP protocol.' ) );
 			}
 		}
 
@@ -293,9 +306,9 @@
 
 		function sfShowConfirmModal( opts ) {
 			opts = $.extend({
-				title:       'Confirm',
-				message:     'Are you sure? This action cannot be undone.',
-				confirmText: 'Delete',
+				title:       sfT( 'confirm', 'Confirm' ),
+				message:     sfT( 'confirm_generic', 'Are you sure? This action cannot be undone.' ),
+				confirmText: sfT( 'delete', 'Delete' ),
 				showIcon:    true,
 				onConfirm:   null
 			}, opts || {} );
@@ -342,9 +355,9 @@
 			var id   = $btn.data( 'id' );
 
 			sfShowConfirmModal({
-				title:       'Delete Connection',
-				message:     'Are you sure you want to delete this connection? This action cannot be undone.',
-				confirmText: 'Delete',
+				title:       sfT( 'del_conn_title', 'Delete Connection' ),
+				message:     sfT( 'del_conn_msg', 'Are you sure you want to delete this connection? This action cannot be undone.' ),
+				confirmText: sfT( 'delete', 'Delete' ),
 				onConfirm: function() {
 					$btn.prop( 'disabled', true ).text( sendForce.strings.deleting );
 
@@ -363,11 +376,11 @@
 								}
 							});
 						} else {
-							$btn.prop( 'disabled', false ).text( 'Delete' );
-							alert( response.data || 'Error deleting connection.' );
+							$btn.prop( 'disabled', false ).text( sfT( 'delete', 'Delete' ) );
+							alert( response.data || sfT( 'err_del_conn', 'Error deleting connection.' ) );
 						}
 					}).fail( function() {
-						$btn.prop( 'disabled', false ).text( 'Delete' );
+						$btn.prop( 'disabled', false ).text( sfT( 'delete', 'Delete' ) );
 					});
 				}
 			});
@@ -383,9 +396,11 @@
 			}
 
 			sfShowConfirmModal({
-				title:       'Delete Selected Logs',
-				message:     'Are you sure you want to delete ' + checked.length + ' selected log' + ( checked.length > 1 ? 's' : '' ) + '? This action cannot be undone.',
-				confirmText: 'Delete',
+				title:       sfT( 'del_logs_title', 'Delete Selected Logs' ),
+				message:     ( checked.length > 1
+					? sfT( 'del_logs_msg_many', 'Are you sure you want to delete %d selected logs? This action cannot be undone.', checked.length )
+					: sfT( 'del_logs_msg_one', 'Are you sure you want to delete %d selected log? This action cannot be undone.', checked.length ) ),
+				confirmText: sfT( 'delete', 'Delete' ),
 				onConfirm: function() {
 					$form.submit();
 				}
@@ -398,9 +413,9 @@
 			var href = $( this ).data( 'href' );
 
 			sfShowConfirmModal({
-				title:       'Delete Queue Item',
-				message:     'Are you sure you want to delete this queued email? This action cannot be undone.',
-				confirmText: 'Delete',
+				title:       sfT( 'del_queue_title', 'Delete Queue Item' ),
+				message:     sfT( 'del_queue_msg', 'Are you sure you want to delete this queued email? This action cannot be undone.' ),
+				confirmText: sfT( 'delete', 'Delete' ),
 				onConfirm: function() {
 					window.location.href = href;
 				}
@@ -429,7 +444,7 @@
 		$( '#sendforce-conn-save' ).on( 'click', function() {
 			var $btn    = $( this );
 			var $notice = $( '#sendforce-conn-notice' );
-			var savingLabel = ( sendForce.strings && sendForce.strings.saving ) ? sendForce.strings.saving : 'Saving…';
+			var savingLabel = sfT( 'saving', 'Saving…' );
 
 			// FluentSMTP-style busy state: spinner inside the button +
 			// inline "Validating data" status text below. The button retains
@@ -438,7 +453,7 @@
 				.html( '<span class="dashicons dashicons-update sendforce-spin" style="vertical-align:middle;margin-right:4px;"></span>' + savingLabel );
 			$notice.removeClass( 'success error' )
 				.addClass( 'sendforce-notice-validating' )
-				.text( 'Validating data. Please wait…' )
+				.text( sfT( 'validating', 'Validating data. Please wait…' ) )
 				.show();
 
 			var data = {
@@ -467,7 +482,7 @@
 			};
 
 			$.post( sendForce.ajax_url, data, function( response ) {
-				$btn.prop( 'disabled', false ).text( 'Save Connection' );
+				$btn.prop( 'disabled', false ).text( sfT( 'save_connection', 'Save Connection' ) );
 				$notice.removeClass( 'sendforce-notice-validating' );
 
 				if ( response.success ) {
@@ -536,13 +551,13 @@
 					}, 1500 );
 
 				} else {
-					$notice.addClass( 'error' ).text( response.data || 'Error saving connection.' ).show();
+					$notice.addClass( 'error' ).text( response.data || sfT( 'err_save_conn', 'Error saving connection.' ) ).show();
 				}
 			}).fail( function() {
-				$btn.prop( 'disabled', false ).text( 'Save Connection' );
+				$btn.prop( 'disabled', false ).text( sfT( 'save_connection', 'Save Connection' ) );
 				$notice.removeClass( 'sendforce-notice-validating' )
 					.addClass( 'error' )
-					.text( 'Request failed. Please try again.' )
+					.text( sfT( 'request_failed', 'Request failed. Please try again.' ) )
 					.show();
 			});
 		});
@@ -569,9 +584,9 @@
 			$( '#sf-conn-socketlabs-id' ).val( '' );
 
 			// Reset labels.
-			$( '#sf-conn-username-label' ).text( 'Username' );
-			$( '#sf-conn-password-label' ).text( 'Password' );
-			$( '#sf-conn-apikey-label' ).text( 'API Key' );
+			$( '#sf-conn-username-label' ).text( sfT( 'username', 'Username' ) );
+			$( '#sf-conn-password-label' ).text( sfT( 'password', 'Password' ) );
+			$( '#sf-conn-apikey-label' ).text( sfT( 'api_key', 'API Key' ) );
 			$( '#sf-conn-username-help' ).hide().text( '' );
 			$( '#sf-conn-password-help' ).hide();
 			$( '#sf-conn-apikey-help' ).hide();
@@ -695,8 +710,8 @@
 				}, function( response ) {
 					if ( response.success ) {
 						var data = response.data;
-						$( '#sf-conn-username-label' ).text( data.username_label || 'Username' );
-						$( '#sf-conn-password-label' ).text( data.password_label || 'Password' );
+						$( '#sf-conn-username-label' ).text( data.username_label || sfT( 'username', 'Username' ) );
+						$( '#sf-conn-password-label' ).text( data.password_label || sfT( 'password', 'Password' ) );
 						if ( data.api_key_label ) {
 							$( '#sf-conn-apikey-label' ).text( data.api_key_label );
 						}
@@ -707,13 +722,17 @@
 
 		// ----- Helper: build a table row for a connection -----
 		function sfConnBuildRow( conn ) {
-			var editBtn   = '<button type="button" class="sendforce-action-btn sendforce-action-btn-edit sendforce-edit-connection" data-id="' + sfEsc( conn.id ) + '" title="Edit" aria-label="Edit connection">' +
+			var editLabel   = sfEsc( sfT( 'edit', 'Edit' ) );
+			var deleteLabel = sfEsc( sfT( 'delete', 'Delete' ) );
+			var editAria    = sfEsc( sfT( 'edit_conn_aria', 'Edit connection' ) );
+			var deleteAria  = sfEsc( sfT( 'delete_conn_aria', 'Delete connection' ) );
+			var editBtn   = '<button type="button" class="sendforce-action-btn sendforce-action-btn-edit sendforce-edit-connection" data-id="' + sfEsc( conn.id ) + '" title="' + editLabel + '" aria-label="' + editAria + '">' +
 				'<span class="dashicons dashicons-edit" aria-hidden="true"></span>' +
-				'<span class="sendforce-action-btn-label">Edit</span>' +
+				'<span class="sendforce-action-btn-label">' + editLabel + '</span>' +
 				'</button>';
-			var deleteBtn = '<button type="button" class="sendforce-action-btn sendforce-action-btn-delete sendforce-delete-connection" data-id="' + sfEsc( conn.id ) + '" title="Delete" aria-label="Delete connection">' +
+			var deleteBtn = '<button type="button" class="sendforce-action-btn sendforce-action-btn-delete sendforce-delete-connection" data-id="' + sfEsc( conn.id ) + '" title="' + deleteLabel + '" aria-label="' + deleteAria + '">' +
 				'<span class="dashicons dashicons-trash" aria-hidden="true"></span>' +
-				'<span class="sendforce-action-btn-label">Delete</span>' +
+				'<span class="sendforce-action-btn-label">' + deleteLabel + '</span>' +
 				'</button>';
 			var $tr = $( '<tr></tr>' ).attr( 'data-conn-id', conn.id );
 			$tr.html(
@@ -880,7 +899,7 @@
 			var $btn  = $( this );
 			var text  = $( '#sendforce_test_detail_body' ).text();
 			var orig  = $btn.html();
-			var done  = function () { $btn.html( '<span class="dashicons dashicons-yes"></span> Copied' ); setTimeout( function () { $btn.html( orig ); }, 1500 ); };
+			var done  = function () { $btn.html( '<span class="dashicons dashicons-yes"></span> ' + sfEsc( sfT( 'copied', 'Copied' ) ) ); setTimeout( function () { $btn.html( orig ); }, 1500 ); };
 			if ( navigator.clipboard && navigator.clipboard.writeText ) {
 				navigator.clipboard.writeText( text ).then( done, function () {});
 			} else {
@@ -1098,7 +1117,7 @@
 			if ( ! snap ) return;
 			var orig = $btn.html();
 			var done = function () {
-				$btn.html( '<span class="dashicons dashicons-yes"></span> Copied' );
+				$btn.html( '<span class="dashicons dashicons-yes"></span> ' + sfEsc( sfT( 'copied', 'Copied' ) ) );
 				setTimeout( function () { $btn.html( orig ); }, 1500 );
 			};
 			if ( navigator.clipboard && navigator.clipboard.writeText ) {
@@ -1153,7 +1172,7 @@
 			var channel = $( this ).data( 'channel' );
 			var label   = $( this ).data( 'label' );
 
-			$( '#sendforce-channel-modal-title' ).text( 'Configure ' + label );
+			$( '#sendforce-channel-modal-title' ).text( sfT( 'configure_channel', 'Configure %s', label ) );
 			$( '#sendforce-channel-key' ).val( channel );
 			$( '.sendforce-channel-fields' ).hide();
 			$( '.sendforce-channel-fields[data-for="' + channel + '"]' ).show();
@@ -1247,10 +1266,10 @@
 				data.webhook_url = $( '#sendforce-webhook-url' ).val();
 			}
 
-			$btn.prop( 'disabled', true ).text( 'Saving...' );
+			$btn.prop( 'disabled', true ).text( sfT( 'saving', 'Saving…' ) );
 
 			$.post( sendForce.ajax_url, data, function( response ) {
-				$btn.prop( 'disabled', false ).text( 'Save' );
+				$btn.prop( 'disabled', false ).text( sfT( 'save', 'Save' ) );
 				var $notice = $( '#sendforce-channel-modal-notice' );
 				$notice.removeClass( 'success error sendforce-notice-inline' );
 
@@ -1277,11 +1296,11 @@
 					}
 					$notice.addClass( 'sendforce-notice-inline success' ).text( response.data ).show();
 				} else {
-					$notice.addClass( 'sendforce-notice-inline error' ).text( response.data || 'Error saving settings.' ).show();
+					$notice.addClass( 'sendforce-notice-inline error' ).text( response.data || sfT( 'err_save_settings', 'Error saving settings.' ) ).show();
 				}
 			}).fail( function() {
-				$btn.prop( 'disabled', false ).text( 'Save' );
-				$( '#sendforce-channel-modal-notice' ).addClass( 'sendforce-notice-inline error' ).text( 'Request failed.' ).show();
+				$btn.prop( 'disabled', false ).text( sfT( 'save', 'Save' ) );
+				$( '#sendforce-channel-modal-notice' ).addClass( 'sendforce-notice-inline error' ).text( sfT( 'request_failed_short', 'Request failed.' ) ).show();
 			});
 		});
 
@@ -1314,21 +1333,21 @@
 				data.webhook_url = $( '#sendforce-webhook-url' ).val();
 			}
 
-			$btn.prop( 'disabled', true ).text( 'Sending...' );
+			$btn.prop( 'disabled', true ).text( sfT( 'sending', 'Sending...' ) );
 
 			$.post( sendForce.ajax_url, data, function( response ) {
-				$btn.prop( 'disabled', false ).text( 'Send Test' );
+				$btn.prop( 'disabled', false ).text( sfT( 'send_test_short', 'Send Test' ) );
 				var $notice = $( '#sendforce-channel-modal-notice' );
 				$notice.removeClass( 'success error sendforce-notice-inline' );
 
 				if ( response.success ) {
 					$notice.addClass( 'sendforce-notice-inline success' ).text( response.data ).show();
 				} else {
-					$notice.addClass( 'sendforce-notice-inline error' ).text( response.data || 'Failed to send test.' ).show();
+					$notice.addClass( 'sendforce-notice-inline error' ).text( response.data || sfT( 'err_send_test', 'Failed to send test.' ) ).show();
 				}
 			}).fail( function() {
-				$btn.prop( 'disabled', false ).text( 'Send Test' );
-				$( '#sendforce-channel-modal-notice' ).addClass( 'sendforce-notice-inline error' ).text( 'Request failed.' ).show();
+				$btn.prop( 'disabled', false ).text( sfT( 'send_test_short', 'Send Test' ) );
+				$( '#sendforce-channel-modal-notice' ).addClass( 'sendforce-notice-inline error' ).text( sfT( 'request_failed_short', 'Request failed.' ) ).show();
 			});
 		});
 
@@ -1339,7 +1358,7 @@
 			var $out    = $( '#sendforce-debug-output' );
 			var $status = $( '#sendforce-debug-status' );
 			$btn.prop( 'disabled', true );
-			$status.text( 'Collecting…' );
+			$status.text( sfT( 'collecting', 'Collecting…' ) );
 
 			$.post( sendForce.ajax_url, {
 				action: 'sendforce_sysinfo',
@@ -1347,17 +1366,17 @@
 			}, function( response ) {
 				$btn.prop( 'disabled', false );
 				if ( ! response.success ) {
-					$status.text( response.data || 'Failed to collect debug info.' );
+					$status.text( response.data || sfT( 'err_debug', 'Failed to collect debug info.' ) );
 					return;
 				}
 				var text = response.data.text || '';
 				$out.val( text ).show();
 
 				var copyDone = function() {
-					$status.text( 'Copied to clipboard ✓' );
+					$status.text( sfT( 'copied_clipboard', 'Copied to clipboard ✓' ) );
 				};
 				var copyFail = function() {
-					$status.text( 'Could not auto-copy — select the text above and copy manually.' );
+					$status.text( sfT( 'copy_manual', 'Could not auto-copy — select the text above and copy manually.' ) );
 				};
 
 				if ( navigator.clipboard && window.isSecureContext ) {
@@ -1373,7 +1392,7 @@
 				}
 			}).fail( function() {
 				$btn.prop( 'disabled', false );
-				$status.text( 'Request failed.' );
+				$status.text( sfT( 'request_failed_short', 'Request failed.' ) );
 			});
 		});
 
@@ -1401,22 +1420,22 @@
 			if ( fullyReady ) {
 				$status.addClass( 'is-connected' )
 					.text( conn.oauth_email
-						? 'Connected as ' + conn.oauth_email
-						: 'Connected.' );
-				$connectBtn.text( 'Reconnect' );
+						? sfT( 'connected_as', 'Connected as %s', conn.oauth_email )
+						: sfT( 'connected', 'Connected.' ) );
+				$connectBtn.text( sfT( 'reconnect', 'Reconnect' ) );
 				$disconnect.show();
 			} else if ( partial ) {
 				// Refresh token is stored (in API mode) but Client ID / Secret missing — orphaned.
 				$status.addClass( 'is-incomplete' )
-					.text( 'Connection has a stored OAuth token but the Client ID or Client Secret is missing. Re-enter your OAuth credentials and click Reconnect.' );
-				$connectBtn.text( 'Reconnect' );
+					.text( sfT( 'oauth_orphaned', 'Connection has a stored OAuth token but the Client ID or Client Secret is missing. Re-enter your OAuth credentials and click Reconnect.' ) );
+				$connectBtn.text( sfT( 'reconnect', 'Reconnect' ) );
 				$disconnect.show();
 			} else {
 				var helpText = apiMode
-					? 'Not connected. Save the connection, then click Connect.'
-					: 'Switch the connection to API mode above to use OAuth.';
+					? sfT( 'oauth_not_connected', 'Not connected. Save the connection, then click Connect.' )
+					: sfT( 'oauth_switch_api', 'Switch the connection to API mode above to use OAuth.' );
 				$status.text( helpText );
-				$connectBtn.text( 'Connect with provider' );
+				$connectBtn.text( sfT( 'oauth_connect', 'Connect with provider' ) );
 				$disconnect.hide();
 			}
 		}
@@ -1474,15 +1493,15 @@
 			var provider = $btn.data( 'provider' );
 			if ( ! connId ) {
 				sfShowConfirmModal({
-					title:       'Save the connection first',
-					message:     'Enter your Client ID and Client Secret, then click "Save Connection". After it\'s saved you can click "Connect with provider" to authorise.',
-					confirmText: 'OK',
+					title:       sfT( 'oauth_save_first_title', 'Save the connection first' ),
+					message:     sfT( 'oauth_save_first_msg', 'Enter your Client ID and Client Secret, then click "Save Connection". After it\'s saved you can click "Connect with provider" to authorise.' ),
+					confirmText: sfT( 'ok', 'OK' ),
 					showIcon:    false,
 					onConfirm:   function() {}
 				});
 				return;
 			}
-			$btn.prop( 'disabled', true ).text( 'Opening provider…' );
+			$btn.prop( 'disabled', true ).text( sfT( 'oauth_opening', 'Opening provider…' ) );
 			$.post( sendForce.ajax_url, {
 				action:   'sendforce_start_oauth',
 				nonce:    sendForce.nonce,
@@ -1512,7 +1531,7 @@
 					try { popup.focus(); } catch ( e ) {}
 					// Restore the button so the user can retry if they close
 					// the popup without finishing.
-					$btn.prop( 'disabled', false ).text( 'Connect with provider' );
+					$btn.prop( 'disabled', false ).text( sfT( 'oauth_connect', 'Connect with provider' ) );
 
 					// Channel 3: poll for popup close as a final safety net.
 					// If the popup closed and neither localStorage nor
@@ -1541,21 +1560,21 @@
 						}, 250 );
 					}, 500 );
 				} else {
-					$btn.prop( 'disabled', false ).text( 'Connect with provider' );
+					$btn.prop( 'disabled', false ).text( sfT( 'oauth_connect', 'Connect with provider' ) );
 					sfShowConfirmModal({
-						title:       'Could not start authorisation',
-						message:     ( response && response.data ) ? String( response.data ) : 'Failed to start OAuth flow.',
-						confirmText: 'OK',
+						title:       sfT( 'oauth_start_fail_title', 'Could not start authorisation' ),
+						message:     ( response && response.data ) ? String( response.data ) : sfT( 'oauth_start_fail_msg', 'Failed to start OAuth flow.' ),
+						confirmText: sfT( 'ok', 'OK' ),
 						showIcon:    false,
 						onConfirm:   function() {}
 					});
 				}
 			}).fail( function() {
-				$btn.prop( 'disabled', false ).text( 'Connect with provider' );
+				$btn.prop( 'disabled', false ).text( sfT( 'oauth_connect', 'Connect with provider' ) );
 				sfShowConfirmModal({
-					title:       'Network error',
-					message:     'Could not reach the server. Please try again.',
-					confirmText: 'OK',
+					title:       sfT( 'network_error', 'Network error' ),
+					message:     sfT( 'network_error_msg', 'Could not reach the server. Please try again.' ),
+					confirmText: sfT( 'ok', 'OK' ),
 					showIcon:    false,
 					onConfirm:   function() {}
 				});
@@ -1567,9 +1586,9 @@
 			var $btn    = $( this );
 			var connId  = $btn.data( 'conn-id' );
 			sfShowConfirmModal({
-				title:       'Disconnect this account?',
-				message:     'You will need to reconnect to send via this connection. Stored OAuth tokens will be removed.',
-				confirmText: 'Disconnect',
+				title:       sfT( 'oauth_disconnect_title', 'Disconnect this account?' ),
+				message:     sfT( 'oauth_disconnect_msg', 'You will need to reconnect to send via this connection. Stored OAuth tokens will be removed.' ),
+				confirmText: sfT( 'disconnect', 'Disconnect' ),
 				showIcon:    true,
 				onConfirm:   function() {
 					$btn.prop( 'disabled', true );
@@ -1584,9 +1603,9 @@
 							sfRenderOauthStatus( { has_password: false } );
 						} else {
 							sfShowConfirmModal({
-								title:       'Disconnect failed',
-								message:     ( response && response.data ) ? String( response.data ) : 'Failed to disconnect.',
-								confirmText: 'OK',
+								title:       sfT( 'oauth_disconnect_fail_title', 'Disconnect failed' ),
+								message:     ( response && response.data ) ? String( response.data ) : sfT( 'oauth_disconnect_fail_msg', 'Failed to disconnect.' ),
+								confirmText: sfT( 'ok', 'OK' ),
 								showIcon:    false,
 								onConfirm:   function() {}
 							});
@@ -1594,9 +1613,9 @@
 					}).fail( function() {
 						$btn.prop( 'disabled', false );
 						sfShowConfirmModal({
-							title:       'Network error',
-							message:     'Could not reach the server. Please try again.',
-							confirmText: 'OK',
+							title:       sfT( 'network_error', 'Network error' ),
+							message:     sfT( 'network_error_msg', 'Could not reach the server. Please try again.' ),
+							confirmText: sfT( 'ok', 'OK' ),
 							showIcon:    false,
 							onConfirm:   function() {}
 						});
@@ -1638,24 +1657,24 @@
 				return;
 			}
 			var originalHtml = $btn.html();
-			$btn.prop( 'disabled', true ).html( '<span class="dashicons dashicons-update sendforce-spin"></span> Processing...' );
+			$btn.prop( 'disabled', true ).html( '<span class="dashicons dashicons-update sendforce-spin"></span> ' + sfEsc( sfT( 'processing', 'Processing...' ) ) );
 
 			$.post( sendForce.ajax_url, {
 				action: 'sendforce_process_queue_now',
 				nonce:  sendForce.nonce
 			}, function( response ) {
 				if ( response && response.success ) {
-					var msg = ( response.data && response.data.message ) || 'Queue processed.';
+					var msg = ( response.data && response.data.message ) || sfT( 'queue_processed', 'Queue processed.' );
 					var $notice = $( '<div class="notice notice-success is-dismissible"><p>' + $( '<div>' ).text( msg ).html() + '</p></div>' );
 					$( '.wrap' ).first().prepend( $notice );
 					setTimeout( function() { window.location.reload(); }, 800 );
 				} else {
 					$btn.prop( 'disabled', false ).html( originalHtml );
-					var err = ( response && response.data && response.data.message ) || 'Queue processing failed.';
+					var err = ( response && response.data && response.data.message ) || sfT( 'queue_fail_msg', 'Queue processing failed.' );
 					sfShowConfirmModal({
-						title:       'Queue processing failed',
+						title:       sfT( 'queue_fail_title', 'Queue processing failed' ),
 						message:     err,
-						confirmText: 'OK',
+						confirmText: sfT( 'ok', 'OK' ),
 						showIcon:    false,
 						onConfirm:   function() {}
 					});
@@ -1663,9 +1682,9 @@
 			}).fail( function() {
 				$btn.prop( 'disabled', false ).html( originalHtml );
 				sfShowConfirmModal({
-					title:       'Network error',
-					message:     'Could not reach the server. Please try again.',
-					confirmText: 'OK',
+					title:       sfT( 'network_error', 'Network error' ),
+					message:     sfT( 'network_error_msg', 'Could not reach the server. Please try again.' ),
+					confirmText: sfT( 'ok', 'OK' ),
 					showIcon:    false,
 					onConfirm:   function() {}
 				});
@@ -1680,30 +1699,30 @@
 			}
 
 			sfShowConfirmModal({
-				title:       'Clean logs now?',
-				message:     'This will immediately delete log entries older than your configured retention period. This action cannot be undone.',
-				confirmText: 'Clean Now',
+				title:       sfT( 'clean_logs_title', 'Clean logs now?' ),
+				message:     sfT( 'clean_logs_msg', 'This will immediately delete log entries older than your configured retention period. This action cannot be undone.' ),
+				confirmText: sfT( 'clean_now', 'Clean Now' ),
 				showIcon:    true,
 				onConfirm:   function() {
 					var originalHtml = $btn.html();
-					$btn.prop( 'disabled', true ).html( '<span class="dashicons dashicons-update sendforce-spin"></span> Cleaning...' );
+					$btn.prop( 'disabled', true ).html( '<span class="dashicons dashicons-update sendforce-spin"></span> ' + sfEsc( sfT( 'cleaning', 'Cleaning...' ) ) );
 
 					$.post( sendForce.ajax_url, {
 						action: 'sendforce_cleanup_logs_now',
 						nonce: sendForce.nonce
 					}, function( response ) {
 						if ( response && response.success ) {
-							var msg = ( response.data && response.data.message ) || 'Cleanup complete.';
+							var msg = ( response.data && response.data.message ) || sfT( 'cleanup_complete', 'Cleanup complete.' );
 							var $notice = $( '<div class="notice notice-success is-dismissible"><p>' + $( '<div>' ).text( msg ).html() + '</p></div>' );
 							$( '.wrap' ).first().prepend( $notice );
 							setTimeout( function() { window.location.reload(); }, 800 );
 						} else {
 							$btn.prop( 'disabled', false ).html( originalHtml );
-							var err = ( response && response.data && response.data.message ) || 'Cleanup failed.';
+							var err = ( response && response.data && response.data.message ) || sfT( 'cleanup_fail_msg', 'Cleanup failed.' );
 							sfShowConfirmModal({
-								title:       'Cleanup failed',
+								title:       sfT( 'cleanup_fail_title', 'Cleanup failed' ),
 								message:     err,
-								confirmText: 'OK',
+								confirmText: sfT( 'ok', 'OK' ),
 								showIcon:    false,
 								onConfirm:   function() {}
 							});
@@ -1711,9 +1730,9 @@
 					}).fail( function() {
 						$btn.prop( 'disabled', false ).html( originalHtml );
 						sfShowConfirmModal({
-							title:       'Network error',
-							message:     'Could not reach the server. Please try again.',
-							confirmText: 'OK',
+							title:       sfT( 'network_error', 'Network error' ),
+							message:     sfT( 'network_error_msg', 'Could not reach the server. Please try again.' ),
+							confirmText: sfT( 'ok', 'OK' ),
 							showIcon:    false,
 							onConfirm:   function() {}
 						});

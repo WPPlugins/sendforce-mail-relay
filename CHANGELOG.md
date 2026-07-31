@@ -9,65 +9,20 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
-## = 1.0.36 =
+## = 1.0.37 =
 
-### Fixed — credentials lost when security keys/salts are regenerated
+A consolidated release rolling up the credential-encryption hardening, the fixes from a full-feature audit of the queue/router/lifecycle, and full JavaScript translatability of the admin UI.
 
-Stored SMTP passwords and API keys were encrypted with a key derived from
-`wp_salt('auth')`. That salt is **rotatable**: security plugins offer
-"regenerate security keys", hosts rotate them during migrations, and site
-clones/staging pushes change them too. Whenever that happened, every stored
-credential became permanently undecryptable. Because decryption fails closed,
-the connection still *looked* configured while sending with an empty password —
-so mail silently stopped working, and users understandably blamed whichever
-plugin update happened to come next.
-
-Credentials are now encrypted with a dedicated random secret stored in the
-`sendforce_enc_key` option, which never rotates. The old salt-derived key is
-retained as a **decrypt-only fallback**, and a one-time migration re-encrypts
-existing credentials under the stable key on upgrade. Nothing needs to be
-re-entered, and future salt rotations are harmless.
-
-Values that genuinely cannot be decrypted are left untouched rather than
-overwritten, so a partially broken install never loses data it might still
-recover.
-
-### Fixed — passwords containing `<`, `>` or `%` were corrupted on save
-
-Secrets were run through `sanitize_text_field()`, which strips HTML tags,
-removes `%xx` octets and collapses whitespace. Any password or API key
-containing those characters was silently altered before encryption, so the
-value stored was not the value typed — surfacing as an authentication failure
-that looked like a wrong password. Secrets are now stored verbatim (they are
-encrypted at rest and never rendered as HTML), with only surrounding
-whitespace trimmed to catch copy-paste newlines.
-
-### Fixed — alert-channel secrets corrupted on save, and hardened their output
-
-The same `sanitize_text_field()` corruption applied to notification-channel
-credentials (Telegram/Slack bot token, Pushover user key and API token) and the
-Amazon SES access key. These are now stored verbatim like every other secret.
-
-Because channel settings are also emitted into the Alerts screen as JSON for the
-JavaScript UI, removing input-side tag stripping meant the escaping had to move
-to the output: `wp_json_encode()` there now uses `JSON_HEX_TAG | JSON_HEX_AMP |
-JSON_HEX_APOS | JSON_HEX_QUOT`, matching how core encodes
-`wp_localize_script()` data. Without it a stored value containing `</script>`
-could terminate the inline script block early.
-
-### Added — warning when a credential cannot be read
-
-A dismissible admin notice now names any connection whose stored credential
-cannot be decrypted and links straight to Settings to re-enter it, turning a
-silent mail outage into a one-line fix.
-
-### Fixed — update notice would not go away
-
-The "SendForce Mail Relay updated to vX" notice only recorded itself as seen
-when dismissed via the small "×" button. Clicking **See what's new** navigated
-away without marking it seen, so it reappeared on the next page load. The
-button now also dismisses it permanently, using `navigator.sendBeacon` so the
-request survives the navigation it triggers.
+* **Fixed — credentials lost when security keys/salts are regenerated.** Saved SMTP passwords and API keys were encrypted with a key derived from `wp_salt('auth')`, which is rotatable — security plugins' "regenerate security keys", host migrations, and site/staging clones all change it, which permanently broke every stored credential. Because decryption fails closed, the connection still *looked* configured while sending with an empty password, so mail silently stopped and users blamed whichever plugin update came next. Credentials are now encrypted with a dedicated random secret in the `sendforce_enc_key` option that never rotates; the old salt-derived key is kept as a decrypt-only fallback and a one-time migration re-encrypts existing credentials on upgrade. Nothing needs re-entering, and future salt rotations are harmless. Values that genuinely cannot be decrypted are left untouched rather than overwritten.
+* **Fixed — passwords containing `<`, `>` or `%` were corrupted on save.** Secrets were run through `sanitize_text_field()` (which strips tags, removes `%xx` octets and collapses whitespace), so the stored value was not what was typed — surfacing as an authentication failure that looked like a wrong password. Secrets are now stored verbatim (encrypted at rest, never rendered as HTML), trimmed only of surrounding whitespace to catch copy-paste newlines.
+* **Fixed — alert-channel secrets corrupted, and their output hardened.** The same corruption affected notification-channel credentials (Telegram/Slack bot token, Pushover user key and API token) and the Amazon SES access key; all are now stored verbatim. Because channel settings are emitted into the Alerts screen as JSON, the escaping moved to the output: `wp_json_encode()` there now uses `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT`, so a stored value containing a closing script tag can no longer terminate the inline script early.
+* **Added — warning when a credential cannot be read.** A dismissible admin notice now names any connection whose stored credential cannot be decrypted and links straight to Settings to re-enter it, instead of silently attempting to send with an empty password.
+* **Fixed — duplicate sends with the queue enabled on positive-UTC timezones.** The queue's processing "lease" was written in UTC (`current_time('timestamp', true)` + `gmdate()`) while everything else used site-local time, so on a positive-offset site (e.g. UTC+6) the lease landed hours in the past and orphan recovery reclaimed a row that was still being processed — a concurrent run, or the "Process Queue Now" button, then re-sent the same email. (On negative offsets, genuinely crashed rows sat stuck ~8 hours instead of 10 minutes.) The lease is now computed in the same site-local frame as `$now`. A narrower SELECT-then-UPDATE race between two truly concurrent runs remains and is tracked for a follow-up release.
+* **Fixed — silent email loss when a message can't be queued.** `intercept_mail()` short-circuited `wp_mail()` with `true` even when `add_to_queue()` returned `false` (DB error, missing table, oversized row), so the caller — WooCommerce, a form plugin, a password reset — recorded a successful send while the email vanished. It now returns `null` so WordPress core delivers the message synchronously instead of dropping it.
+* **Fixed — uninstall left data behind.** Uninstalling now drops the `sendforce_routes` table and deletes the `sendforce_routing_enabled` option, the `sendforce_broken_credentials` transient, and the per-user notice meta, none of which were cleaned up previously.
+* **Fixed — round-robin routing could select nothing.** `pick_connection_settings()` indexed the connection-id list positionally after `array_filter()` (which preserves keys), so a gap (e.g. `"1,,3"` left by a since-deleted connection) could hit an undefined index and pick no target. The list is now re-indexed with `array_values()` first.
+* **Improved — the admin UI's JavaScript strings are now translatable.** Text produced by `admin.js` and the Smart Routing builder `routing.js` (dynamic field labels, button states, confirmation dialogs, the Gmail/Microsoft 365 OAuth flow, and routing condition/operator/preset labels) was hardcoded English in every locale. Both scripts now read their strings from a `wp_localize_script()` bundle populated with `__()` on the PHP side, via `sfT()` / `rT()` helpers supporting `%s` / `%d` substitution, with English fallbacks and escaped output — so translate.wordpress.org now delivers the JS translations automatically. (This plugin has no `@wordpress/i18n` build pipeline, so the fix is `wp_localize_script()` rather than `wp_set_script_translations()`, which would be inert here.)
+* **Fixed — "updated to vX" notice would not go away.** It only recorded itself as seen when dismissed via the small "×" button; clicking **See what's new** navigated away without marking it seen, so it reappeared on the next page load. The button now also dismisses it permanently, using `navigator.sendBeacon` so the request survives the navigation it triggers.
 
 ## = 1.0.34 =
 

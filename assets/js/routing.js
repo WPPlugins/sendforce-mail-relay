@@ -20,6 +20,16 @@
 
 	var data = window.sendForceRoutingData;
 
+	// i18n helper — read a routing string by key from the localized bundle
+	// (see routing-tab.php), falling back to bundled English. %s/%d supported.
+	function rT( key, fallback ) {
+		var str  = ( data.strings && data.strings[ key ] ) || fallback;
+		var args = Array.prototype.slice.call( arguments, 2 );
+		return String( str ).replace( /%[sd]/g, function() {
+			return args.length ? args.shift() : '';
+		} );
+	}
+
 	// ---- Styled confirm / alert dialog --------------------------------------
 	//
 	// Replaces native browser confirm() / alert() with a SendForce-styled
@@ -38,10 +48,10 @@
 
 	function sendForceConfirm( opts ) {
 		opts = opts || {};
-		var title          = opts.title          || 'Are you sure?';
+		var title          = opts.title          || rT( 'are_you_sure', 'Are you sure?' );
 		var message        = opts.message        || '';
-		var confirmText    = opts.confirmText    || 'Confirm';
-		var cancelText     = opts.cancelText     || 'Cancel';
+		var confirmText    = opts.confirmText    || rT( 'confirm', 'Confirm' );
+		var cancelText     = opts.cancelText     || rT( 'cancel', 'Cancel' );
 		var confirmVariant = opts.confirmVariant || 'primary';
 		var allowCancel    = ( opts.allowCancel !== false );
 
@@ -106,9 +116,9 @@
 	// Convenience alert (info-only, single OK button, no destructive option).
 	function sendForceAlert( title, message ) {
 		return sendForceConfirm( {
-			title:       title || 'Notice',
+			title:       title || rT( 'notice', 'Notice' ),
 			message:     message || '',
-			confirmText: 'OK',
+			confirmText: rT( 'ok', 'OK' ),
 			cancelText:  '',
 			allowCancel: false,
 		} );
@@ -120,15 +130,20 @@
 	// ---- Condition catalog ---------------------------------------------------
 
 	var conditionTypes = [
-		{ value: 'to_domain',        label: 'Recipient domain', ops: [ 'equals', 'contains', 'ends_with' ], placeholder: 'gmail.com' },
-		{ value: 'to_pattern',       label: 'Recipient pattern (glob: * and ?)', ops: [ 'equals' ], placeholder: '*@example.com' },
-		{ value: 'from_email',       label: 'From email',       ops: [ 'equals', 'contains', 'ends_with' ], placeholder: 'shop@example.com' },
-		{ value: 'from_domain',      label: 'From domain',      ops: [ 'equals', 'contains', 'ends_with' ], placeholder: 'example.com' },
-		{ value: 'source_plugin',    label: 'Source plugin',    ops: [ 'equals' ],   placeholder: 'woocommerce', isDropdown: true },
-		{ value: 'subject_contains', label: 'Subject contains', ops: [ 'contains' ], placeholder: 'invoice' },
-		{ value: 'time_between',     label: 'Time of day (hour-hour, 24h)', ops: [ 'equals' ], placeholder: '09-18' },
-		{ value: 'weekday',          label: 'Weekday(s) (1=Mon … 7=Sun)', ops: [ 'equals' ], placeholder: '1,2,3,4,5' }
+		{ value: 'to_domain',        label: rT( 'cond_to_domain', 'Recipient domain' ), ops: [ 'equals', 'contains', 'ends_with' ], placeholder: 'gmail.com' },
+		{ value: 'to_pattern',       label: rT( 'cond_to_pattern', 'Recipient pattern (glob: * and ?)' ), ops: [ 'equals' ], placeholder: '*@example.com' },
+		{ value: 'from_email',       label: rT( 'cond_from_email', 'From email' ),       ops: [ 'equals', 'contains', 'ends_with' ], placeholder: 'shop@example.com' },
+		{ value: 'from_domain',      label: rT( 'cond_from_domain', 'From domain' ),      ops: [ 'equals', 'contains', 'ends_with' ], placeholder: 'example.com' },
+		{ value: 'source_plugin',    label: rT( 'cond_source_plugin', 'Source plugin' ),    ops: [ 'equals' ],   placeholder: 'woocommerce', isDropdown: true },
+		{ value: 'subject_contains', label: rT( 'cond_subject_contains', 'Subject contains' ), ops: [ 'contains' ], placeholder: 'invoice' },
+		{ value: 'time_between',     label: rT( 'cond_time_between', 'Time of day (hour-hour, 24h)' ), ops: [ 'equals' ], placeholder: '09-18' },
+		{ value: 'weekday',          label: rT( 'cond_weekday', 'Weekday(s) (1=Mon … 7=Sun)' ), ops: [ 'equals' ], placeholder: '1,2,3,4,5' }
 	];
+
+	// Operator value → translated label. Falls back to the humanized value.
+	function opLabel( op ) {
+		return rT( 'op_' + op, op.replace( /_/g, ' ' ) );
+	}
 
 	function findCondType( type ) {
 		for ( var i = 0; i < conditionTypes.length; i++ ) {
@@ -154,7 +169,7 @@
 		var $op = $( '<select class="sendforce-select sendforce-cond-op"></select>' );
 		ct.ops.forEach( function ( o ) {
 			var sel = ( o === cond.op ) ? ' selected' : '';
-			$op.append( '<option value="' + o + '"' + sel + '>' + o.replace( /_/g, ' ' ) + '</option>' );
+			$op.append( '<option value="' + o + '"' + sel + '>' + escapeHtml( opLabel( o ) ) + '</option>' );
 		} );
 
 		var $value;
@@ -372,7 +387,7 @@
 
 		var $btn = $card.find( '.sendforce-route-save' );
 		var origHtml = $btn.html();
-		$btn.prop( 'disabled', true ).text( 'Saving…' );
+		$btn.prop( 'disabled', true ).text( rT( 'saving', 'Saving…' ) );
 
 		$.post( window.sendForce.ajax_url, {
 			action:       'sendforce_save_route',
@@ -392,7 +407,7 @@
 					window.location.reload();
 				}
 			} else {
-				sendForceAlert( 'Save failed', resp.data || 'Failed to save rule.' );
+				sendForceAlert( rT( 'save_failed', 'Save failed' ), resp.data || rT( 'err_save_rule', 'Failed to save rule.' ) );
 			}
 		} ).fail( function () {
 			$btn.prop( 'disabled', false ).html( origHtml );
@@ -473,7 +488,7 @@
 			'<div class="sendforce-route-card is-new is-dirty" data-route-id="0">' +
 				'<div class="sendforce-route-card-header">' +
 					'<span class="sendforce-route-card-index">#new</span>' +
-					'<span class="sendforce-route-card-title">' + ( label ? escapeHtml( label ) : 'New rule' ) + '</span>' +
+					'<span class="sendforce-route-card-title">' + ( label ? escapeHtml( label ) : escapeHtml( rT( 'new_rule', 'New rule' ) ) ) + '</span>' +
 					'<span class="sendforce-route-card-flex"></span>' +
 					'<span class="sendforce-route-card-saved-flag" aria-live="polite"></span>' +
 					'<button type="button" class="sendforce-route-card-btn sendforce-route-up" title="Move up"><span class="dashicons dashicons-arrow-up-alt2"></span></button>' +
@@ -531,7 +546,7 @@
 		rows.forEach( function ( c ) { $cont.append( buildConditionRow( c ) ); } );
 
 		// Override revert on a brand-new card → simply discard it.
-		$card.find( '.sendforce-route-revert' ).text( 'Discard' );
+		$card.find( '.sendforce-route-revert' ).text( rT( 'discard', 'Discard' ) );
 
 		$( '#sendforce-routes-list' ).prepend( $card );
 
@@ -559,15 +574,15 @@
 
 	var presets = {
 		woocommerce: {
-			label: 'WooCommerce orders',
+			label: rT( 'preset_woocommerce', 'WooCommerce orders' ),
 			conditions: [ { type: 'source_plugin', op: 'equals', value: 'woocommerce' } ]
 		},
 		gmail: {
-			label: '@gmail.com recipients',
+			label: rT( 'preset_gmail', '@gmail.com recipients' ),
 			conditions: [ { type: 'to_domain', op: 'equals', value: 'gmail.com' } ]
 		},
 		forms: {
-			label: 'Contact form submissions',
+			label: rT( 'preset_forms', 'Contact form submissions' ),
 			conditions: [ { type: 'source_plugin', op: 'equals', value: 'contact-form-7' } ]
 		}
 	};
@@ -592,9 +607,9 @@
 		}
 
 		sendForceConfirm( {
-			title:          'Delete routing rule?',
-			message:        'This rule will be removed permanently. Emails matching its conditions will fall back to your Primary connection.',
-			confirmText:    'Delete rule',
+			title:          rT( 'del_rule_title', 'Delete routing rule?' ),
+			message:        rT( 'del_rule_msg', 'This rule will be removed permanently. Emails matching its conditions will fall back to your Primary connection.' ),
+			confirmText:    rT( 'del_rule_confirm', 'Delete rule' ),
 			confirmVariant: 'danger',
 			onConfirm: function () {
 				$.post( window.sendForce.ajax_url, {
@@ -684,7 +699,7 @@
 	$( document ).on( 'click', '#sendforce-test-route-btn', function () {
 		var $btn    = $( this );
 		var $result = $( '#sendforce-test-route-result' );
-		$btn.prop( 'disabled', true ).text( 'Testing…' );
+		$btn.prop( 'disabled', true ).text( rT( 'testing', 'Testing…' ) );
 		$result.text( '' );
 
 		$.post( window.sendForce.ajax_url, {
@@ -695,7 +710,7 @@
 			subject: $( '#sendforce-test-route-subject' ).val(),
 			source:  $( '#sendforce-test-route-source' ).val()
 		}, function ( resp ) {
-			$btn.prop( 'disabled', false ).text( 'Run Test' );
+			$btn.prop( 'disabled', false ).text( rT( 'run_test', 'Run Test' ) );
 			if ( resp.success && resp.data.matched ) {
 				$result.html( '<div class="sendforce-notice sendforce-notice-success">' +
 					'<span class="dashicons dashicons-yes-alt"></span>' +
@@ -707,7 +722,7 @@
 					'<span class="dashicons dashicons-info"></span>' +
 					'<div>No rule matched. This email would go through your <strong>Primary connection</strong>.</div></div>' );
 			} else {
-				$result.text( resp.data || 'Test failed.' );
+				$result.text( resp.data || rT( 'err_test_failed', 'Test failed.' ) );
 			}
 		} );
 	} );

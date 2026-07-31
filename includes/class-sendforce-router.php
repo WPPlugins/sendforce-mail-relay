@@ -396,7 +396,11 @@ class SendForce_Router {
 
 		$ids = array();
 		if ( 'roundrobin' === $type ) {
-			$ids = array_filter( array_map( 'trim', explode( ',', (string) $value ) ) );
+			// array_values() re-indexes after array_filter(): filtering out an
+			// empty entry (e.g. a since-deleted connection id, leaving "1,,3")
+			// leaves gaps in the keys, so a positional wp_rand() lookup could
+			// hit an undefined index and pick nothing.
+			$ids = array_values( array_filter( array_map( 'trim', explode( ',', (string) $value ) ) ) );
 			if ( empty( $ids ) ) {
 				return null;
 			}

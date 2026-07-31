@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.0
-Stable tag: 1.0.36
+Stable tag: 1.0.37
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -331,11 +331,15 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
-= 1.0.36 =
+= 1.0.37 =
 * Fixed: Saved SMTP passwords and API keys could become permanently unreadable if the site's security keys/salts were regenerated (by a security plugin, host migration or site clone). Credentials are now encrypted with a dedicated key that does not change with the salts, so they survive these events. Existing credentials are migrated automatically — no need to re-enter anything.
-* Fixed: Passwords and API keys containing `<`, `>` or `%` were silently corrupted when saved, causing authentication failures that looked like a wrong password.
-* Fixed: The same corruption affected notification-channel secrets (Telegram/Slack bot token, Pushover keys) and the Amazon SES access key; these are now stored verbatim, and the Alerts screen escapes them properly on output.
+* Fixed: Passwords and API keys containing `<`, `>` or `%` were silently corrupted when saved, causing authentication failures that looked like a wrong password. The same corruption affected notification-channel secrets (Telegram/Slack bot token, Pushover keys) and the Amazon SES access key; all are now stored verbatim, with proper output escaping on the Alerts screen.
 * Added: A clear admin warning when a stored credential cannot be decrypted, instead of silently attempting to send with an empty password.
+* Fixed: With the email queue enabled, messages could be sent twice on sites in a positive-UTC timezone. The queue's internal processing lease was recorded in UTC while everything else used site-local time, so a second cron run (or the "Process Queue Now" button) could reclaim a message that was still being sent and deliver it again. Leases are now recorded in site-local time.
+* Fixed: If a message could not be written to the queue (database error), WordPress was told the send succeeded and the email was silently lost. It is now delivered immediately instead of being dropped.
+* Fixed: Uninstalling the plugin now removes the routing-rules table and routing/credential-notice options it previously left behind.
+* Fixed: A round-robin routing rule whose connection list contained a gap (e.g. after a connection was deleted) could fail to pick a target.
+* Improved: The admin interface's JavaScript-rendered text is now fully translatable. Dynamic labels, buttons, confirmation dialogs, the OAuth connection flow and the Smart Routing rule builder previously always displayed in English regardless of site language; they now use WordPress's translation system, so translations from translate.wordpress.org apply automatically.
 * Fixed: The "updated to vX" notice now dismisses permanently when you click "See what's new", not only when using the small dismiss button.
 
 = 1.0.34 =
@@ -358,12 +362,8 @@ For the **complete** release history with full detail on every change, see [CHAN
 * Maintenance: Refreshed the wp.org plugin directory tags (`email`, `email log`, `gmail`, `outlook`, `smtp`) to better match how users actually search. `gmail` and `outlook` in particular are high-intent searches that match our existing Gmail and Microsoft 365 OAuth flows but weren't previously tagged.
 
 = 1.0.31 =
-* Fix: **Email Log "Connection" filter was dropped when paginating or exporting** (regression introduced with the new dropdown in 1.0.30). Picking a connection, then clicking page 2 or "Export CSV/JSON", silently reset the filter and returned all providers. Both the pagination base URL and the export URL now preserve the active provider value, so paging through SendGrid-only results stays SendGrid-only and "Export CSV" of a filtered view exports just the filtered rows.
-* Polish: Accessibility — icon-only **View** button on the Email Log row and the **Retry** / **Delete** buttons on the Queue row now expose an `aria-label` so screen readers announce them correctly (was relying on `title` alone, which most assistive tech ignores).
-* Polish: Bulk action counter on the Email Log ("X item(s)") now uses proper plural forms via `_n()`, so non-English locales can translate the singular and plural cases separately instead of inheriting the awkward English "(s)" suffix.
-* Polish: Settings → Developer Debug toggle label changed from "Mirror SMTP & API debug output" to "Mirror SMTP and API debug output" (a literal `&` in a translation string is a portability gotcha for some PO editors).
-* Polish: Alerts tab — added `viewBox` (camelCase) to the SVG `wp_kses` whitelist alongside the existing lowercase `viewbox`, so channel-logo SVGs render correctly regardless of which casing the source file uses.
-* Internal: Renamed `$current_user` to `$sendforce_current_user` in the Email Test template for prefix consistency with the rest of the file (avoids accidentally shadowing WP's globally-scoped `$current_user` in deeply included contexts).
+* Fix: **Email Log "Connection" filter was dropped when paginating or exporting** (regression from 1.0.30). The pagination and export URLs now preserve the active provider filter, so a filtered view stays filtered when paging or exporting.
+* Polish: Accessibility (`aria-label` on icon-only Log/Queue buttons), proper plural forms via `_n()` on the bulk-action counter, and minor i18n/SVG-whitelist fixes. See CHANGELOG.md for detail.
 
 = 1.0.30 =
 * New: **Filter Email Log by connection.** A new "Connection" dropdown in the Email Log filter bar lets you narrow the table down to emails sent through a specific provider (Amazon SES, SendGrid, Microsoft 365, etc.). Useful when you run several connections side-by-side and want to audit just one — e.g. "show me everything WooCommerce sent via SendGrid this week". Options are populated from connections that actually have log entries (no empty dropdown choices). Existing log rows from before 1.0.30 don't carry a provider value and stay visible under the "All connections" default.

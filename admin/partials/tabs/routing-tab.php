@@ -294,6 +294,47 @@ wp_add_inline_script(
 		'connections'   => $sendforce_js_conns,
 		'sourcePlugins' => $sendforce_known_plugins,
 		'routingOn'     => $sendforce_routing_on,
+		// Translatable strings for routing.js (a separate script that can't see
+		// admin.js's sfT helper). Read via the local rT() helper in routing.js.
+		'strings'       => array(
+			// Condition type labels.
+			'cond_to_domain'        => __( 'Recipient domain', 'sendforce-mail-relay' ),
+			'cond_to_pattern'       => __( 'Recipient pattern (glob: * and ?)', 'sendforce-mail-relay' ),
+			'cond_from_email'       => __( 'From email', 'sendforce-mail-relay' ),
+			'cond_from_domain'      => __( 'From domain', 'sendforce-mail-relay' ),
+			'cond_source_plugin'    => __( 'Source plugin', 'sendforce-mail-relay' ),
+			'cond_subject_contains' => __( 'Subject contains', 'sendforce-mail-relay' ),
+			'cond_time_between'     => __( 'Time of day (hour-hour, 24h)', 'sendforce-mail-relay' ),
+			'cond_weekday'          => __( 'Weekday(s) (1=Mon … 7=Sun)', 'sendforce-mail-relay' ),
+			// Operator labels.
+			'op_equals'             => __( 'equals', 'sendforce-mail-relay' ),
+			'op_not_equals'         => __( 'not equals', 'sendforce-mail-relay' ),
+			'op_contains'           => __( 'contains', 'sendforce-mail-relay' ),
+			'op_starts_with'        => __( 'starts with', 'sendforce-mail-relay' ),
+			'op_ends_with'          => __( 'ends with', 'sendforce-mail-relay' ),
+			// Preset rule labels.
+			'preset_woocommerce'    => __( 'WooCommerce orders', 'sendforce-mail-relay' ),
+			'preset_gmail'          => __( '@gmail.com recipients', 'sendforce-mail-relay' ),
+			'preset_forms'          => __( 'Contact form submissions', 'sendforce-mail-relay' ),
+			// Buttons / statuses / modal.
+			'saving'                => __( 'Saving…', 'sendforce-mail-relay' ),
+			'testing'               => __( 'Testing…', 'sendforce-mail-relay' ),
+			'run_test'              => __( 'Run Test', 'sendforce-mail-relay' ),
+			'discard'               => __( 'Discard', 'sendforce-mail-relay' ),
+			'new_rule'              => __( 'New rule', 'sendforce-mail-relay' ),
+			'del_rule_title'        => __( 'Delete routing rule?', 'sendforce-mail-relay' ),
+			'del_rule_msg'          => __( 'This rule will be removed permanently. Emails matching its conditions will fall back to your Primary connection.', 'sendforce-mail-relay' ),
+			'del_rule_confirm'      => __( 'Delete rule', 'sendforce-mail-relay' ),
+			// Dialog defaults + errors.
+			'are_you_sure'          => __( 'Are you sure?', 'sendforce-mail-relay' ),
+			'confirm'               => __( 'Confirm', 'sendforce-mail-relay' ),
+			'cancel'                => __( 'Cancel', 'sendforce-mail-relay' ),
+			'notice'                => __( 'Notice', 'sendforce-mail-relay' ),
+			'ok'                    => __( 'OK', 'sendforce-mail-relay' ),
+			'save_failed'           => __( 'Save failed', 'sendforce-mail-relay' ),
+			'err_save_rule'         => __( 'Failed to save rule.', 'sendforce-mail-relay' ),
+			'err_test_failed'       => __( 'Test failed.', 'sendforce-mail-relay' ),
+		),
 	) ) . ';',
 	'before'
 );

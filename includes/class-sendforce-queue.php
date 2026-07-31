@@ -84,7 +84,16 @@ class SendForce_Queue {
 			return null;
 		}
 
-		$this->add_to_queue( $atts );
+		// If the row can't be queued (DB error, missing table, oversized row),
+		// do NOT claim success — returning true here would make wp_mail() report
+		// delivery to the caller (WooCommerce, forms, password resets) while the
+		// email vanished. Returning null lets WordPress core fall through and
+		// deliver it synchronously this request, so the mail is never silently
+		// lost; the only cost is that one message skips the queue.
+		if ( false === $this->add_to_queue( $atts ) ) {
+			return null;
+		}
+
 		return true; // Short-circuit wp_mail (queued).
 	}
 
@@ -186,7 +195,17 @@ class SendForce_Queue {
 		// Compute the lease expiry once per batch — every row claimed below gets
 		// the same lease time. If the batch crashes, orphan recovery (above) will
 		// reclaim these rows on the next cron run after the lease expires.
-		$lease_expires = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp', true ) + ( 10 * MINUTE_IN_SECONDS ) );
+		//
+		// This MUST be in the same timezone frame as $now (current_time('mysql'),
+		// i.e. site-local), because orphan recovery compares next_retry_at < $now.
+		// Using a UTC timestamp here made the lease land ~offset hours away from
+		// $now: on a positive-offset site (e.g. UTC+6) the lease was already in
+		// the past, so a concurrent run reclaimed an in-flight row and re-sent the
+		// email; on a negative offset it sat hours in the future, stranding
+		// genuinely crashed rows. current_time('timestamp') is the local-adjusted
+		// epoch, so gmdate() formats it as the local wall clock — matching $now.
+		// phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- deliberately pairing local-epoch with gmdate() to match current_time('mysql').
+		$lease_expires = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) + ( 10 * MINUTE_IN_SECONDS ) );
 
 		foreach ( $emails as $email ) {
 			// Mark as processing AND extend the lease.

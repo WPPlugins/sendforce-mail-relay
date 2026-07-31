@@ -63,7 +63,7 @@ class SendForce_Mailer {
 	 * Set when decrypt_password() was handed a value that is clearly encrypted
 	 * but could not be decrypted with either the current or the legacy key —
 	 * i.e. the credential is unrecoverable (almost always because the site's
-	 * salts were rotated before 1.0.36 made the key stable). The admin layer
+	 * salts were rotated before 1.0.37 made the key stable). The admin layer
 	 * reads this to warn the user to re-enter the password, instead of
 	 * silently attempting to send with an empty credential.
 	 *
@@ -828,7 +828,7 @@ class SendForce_Mailer {
 		$ivlen = openssl_cipher_iv_length( 'aes-256-cbc' );
 
 		// Try the current key first, then the legacy salt-derived key. Values
-		// written before 1.0.36 were encrypted with the salt-derived key, so
+		// written before 1.0.37 were encrypted with the salt-derived key, so
 		// both must be attempted before we declare the value unreadable.
 		$keys = array( self::get_encryption_key(), self::get_legacy_encryption_key() );
 
@@ -879,7 +879,7 @@ class SendForce_Mailer {
 	 * option rather than from wp_salt('auth'). Salts are rotatable — security
 	 * plugins ("regenerate security keys"), host migrations, staging pushes and
 	 * `wp config shuffle-salts` all change them. Because the salt-derived key
-	 * was the ONLY key before 1.0.36, any such rotation permanently destroyed
+	 * was the ONLY key before 1.0.37, any such rotation permanently destroyed
 	 * every stored password and API key, which surfaced to users as "the update
 	 * wiped my SMTP settings". This secret is generated once and never rotates,
 	 * so credentials now survive salt changes.
@@ -910,7 +910,7 @@ class SendForce_Mailer {
 	}
 
 	/**
-	 * The pre-1.0.36 salt-derived key. Decrypt-only — never used for new
+	 * The pre-1.0.37 salt-derived key. Decrypt-only — never used for new
 	 * values — so credentials written by older versions keep working and are
 	 * transparently re-encrypted with the stable key the next time they are
 	 * saved or the migration routine runs.
