@@ -9,6 +9,10 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
+## = 1.0.38 =
+
+* **Compatibility — tested up to WordPress 7.1.** Verified against the 7.1 changes: the plugin uses no block-editor / `@wordpress/components` UI (iframed editor, 40px controls, persistent toolbar, SVG Icon API all N/A), no client-side media processing, and no jQuery UI (only jQuery core, unchanged in 7.1), so no code changes were required.
+
 ## = 1.0.37 =
 
 A consolidated release rolling up the credential-encryption hardening, the fixes from a full-feature audit of the queue/router/lifecycle, and full JavaScript translatability of the admin UI.

@@ -3,8 +3,8 @@ Contributors: shiponkarmakar
 Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
-Tested up to: 7.0
-Stable tag: 1.0.37
+Tested up to: 7.1
+Stable tag: 1.0.38
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -330,6 +330,9 @@ We recommend adding a note to your site's privacy policy if you log email conten
 == Changelog ==
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
+
+= 1.0.38 =
+* Compatibility: Tested up to WordPress 7.1.
 
 = 1.0.37 =
 * Fixed: Saved SMTP passwords and API keys could become permanently unreadable if the site's security keys/salts were regenerated (by a security plugin, host migration or site clone). Credentials are now encrypted with a dedicated key that does not change with the salts, so they survive these events. Existing credentials are migrated automatically — no need to re-enter anything.
