@@ -60,6 +60,18 @@
 	display: none !important;
 }
 
+/* Admin notices render just above .sendforce-app, whose margin-top:-20px +
+   position:relative;z-index:1 would otherwise paint the app's top bar over the
+   notice's bottom edge (clipping its last row). Lift our notices above the app
+   and give them bottom clearance so they can't be clipped. The conflict notice
+   carries the same rule in its own stylesheet (it also renders on non-SendForce
+   screens, where admin.css isn't loaded). */
+.sendforce-admin-notice {
+	position: relative;
+	z-index: 2;
+	margin-bottom: 24px;
+}
+
 /* box-sizing only for our own elements, not WP_List_Table internals */
 .sendforce-card,
 .sendforce-sidebar,

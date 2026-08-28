@@ -9,6 +9,11 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
+## = 1.0.39 =
+
+* **Fixed — admin notices clipped by the top bar.** The "another active SMTP plugin" warning lost its last row behind the admin UI: `.sendforce-app` uses `margin-top:-20px` with `position:relative;z-index:1`, so with a notice's `margin-bottom:0` the app's sticky top bar painted over it. The conflict notice, and the credential-recovery notice which renders in the same position, now carry bottom clearance and `z-index:2`.
+* **Hardened the conflict-notice script.** It now initialises even if the DOM has already parsed (so its dismiss/close buttons keep working under a defer/async loading strategy), and iterates the button NodeList in a way that doesn't depend on `NodeList.forEach`.
+
 ## = 1.0.38 =
 
 * **Compatibility — tested up to WordPress 7.1.** Verified against the 7.1 changes: the plugin uses no block-editor / `@wordpress/components` UI (iframed editor, 40px controls, persistent toolbar, SVG Icon API all N/A), no client-side media processing, and no jQuery UI (only jQuery core, unchanged in 7.1), so no code changes were required.

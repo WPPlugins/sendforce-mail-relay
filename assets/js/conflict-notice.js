@@ -36,14 +36,14 @@
 		);
 	}
 
-	document.addEventListener( 'DOMContentLoaded', function () {
+	function sendforceInitConflictNotice() {
 		var closeBtn = document.getElementById( 'sendforce-conflict-close' );
 		if ( closeBtn ) {
 			closeBtn.addEventListener( 'click', sendforceHideConflictNotice );
 		}
 
 		var buttons = document.querySelectorAll( '.sendforce-conflict-dismiss-one' );
-		buttons.forEach( function ( btn ) {
+		Array.prototype.forEach.call( buttons, function ( btn ) {
 			btn.addEventListener( 'click', function () {
 				var slug  = this.getAttribute( 'data-slug' );
 				var nonce = this.getAttribute( 'data-nonce' );
@@ -63,5 +63,14 @@
 				}
 			} );
 		} );
-	} );
+	}
+
+	// Run immediately if the DOM is already parsed (e.g. if this script is ever
+	// loaded with a defer/async strategy, DOMContentLoaded may have already
+	// fired — a plain listener would then never run and the buttons would be dead).
+	if ( 'loading' === document.readyState ) {
+		document.addEventListener( 'DOMContentLoaded', sendforceInitConflictNotice );
+	} else {
+		sendforceInitConflictNotice();
+	}
 }() );

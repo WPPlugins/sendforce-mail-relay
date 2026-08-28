@@ -2,7 +2,10 @@
  * Conflict-detection admin notice styles.
  * Loaded only when the notice is rendered (see SendForce_Admin::show_conflict_notice).
  */
-.sendforce-conflict-notice{background:#fff;border-left:4px solid #F59E0B;border-radius:0 8px 8px 0;box-shadow:0 2px 12px rgba(0,0,0,.08);margin:20px 20px 0 2px;padding:0;}
+/* margin-bottom + z-index are load-bearing: .sendforce-app has margin-top:-20px
+   and position:relative;z-index:1, so without bottom clearance and a higher
+   stacking level the app's topbar paints over the notice's last row. */
+.sendforce-conflict-notice{background:#fff;border-left:4px solid #F59E0B;border-radius:0 8px 8px 0;box-shadow:0 2px 12px rgba(0,0,0,.08);margin:20px 20px 24px 2px;padding:0;position:relative;z-index:2;}
 .sendforce-conflict-notice-inner{display:flex;align-items:flex-start;gap:14px;padding:16px 18px;}
 .sendforce-conflict-icon{flex-shrink:0;color:#F59E0B;margin-top:1px;}
 .sendforce-conflict-content{flex:1;min-width:0;}

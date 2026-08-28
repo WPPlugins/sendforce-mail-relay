@@ -467,7 +467,7 @@ class SendForce_Admin {
 
 		$settings_url = admin_url( 'admin.php?page=sendforce-mail-relay&tab=settings' );
 		?>
-		<div class="notice notice-error">
+		<div class="notice notice-error sendforce-admin-notice">
 			<p>
 				<strong><?php esc_html_e( 'SendForce Mail Relay:', 'sendforce-mail-relay' ); ?></strong>
 				<?php
