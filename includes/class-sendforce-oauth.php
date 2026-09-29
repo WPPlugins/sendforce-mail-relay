@@ -456,8 +456,9 @@ p { margin: 0; color: #50575e; font-size: 14px; }
 </div>
 <script>
 (function() {
-	var payload  = <?php echo wp_json_encode( $payload ); ?>;
-	var fallback = <?php echo wp_json_encode( $fallback_url ); ?>;
+	<?php // JSON_HEX_* flags are the escaping for this inline-script context: the message can carry provider error text, and without JSON_HEX_TAG a value containing "<!--<script>" can make the HTML parser swallow this block's closing tag. ?>
+	var payload  = <?php echo wp_json_encode( $payload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;
+	var fallback = <?php echo wp_json_encode( $fallback_url, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;
 	var inPopup  = false;
 
 	// Channel 1: localStorage. Most reliable across the cross-origin trip

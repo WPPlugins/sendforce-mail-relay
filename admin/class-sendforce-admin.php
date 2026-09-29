@@ -383,37 +383,25 @@ class SendForce_Admin {
 				</a>
 			</p>
 		</div>
-		<script>
-		( function () {
-			var nonce = '<?php echo esc_js( wp_create_nonce( 'sendforce_nonce' ) ); ?>';
-			// Mark this version's welcome notice as seen for the current user.
-			// Uses sendBeacon so the request survives even when the click also
-			// navigates the page away (the "See what's new" button).
-			function sendforceMarkSeen( version ) {
-				var fd = new FormData();
-				fd.append( 'action', 'sendforce_dismiss_update_welcome' );
-				fd.append( 'nonce', nonce );
-				fd.append( 'version', version || '' );
-				if ( navigator.sendBeacon ) {
-					navigator.sendBeacon( ajaxurl, fd );
-				} else {
-					fetch( ajaxurl, { method: 'POST', credentials: 'same-origin', keepalive: true, body: fd } );
-				}
-			}
-			document.querySelectorAll( '.sendforce-welcome-notice' ).forEach( function ( el ) {
-				var v = el.getAttribute( 'data-sendforce-version' ) || '';
-				el.addEventListener( 'click', function ( e ) {
-					// Dismiss both on the core "X" and on the "See what's new"
-					// button — either action means the user has acknowledged it.
-					if ( e.target.classList.contains( 'notice-dismiss' ) ||
-						 e.target.closest( '.sendforce-welcome-cta' ) ) {
-						sendforceMarkSeen( v );
-					}
-				}, false );
-			});
-		} )();
-		</script>
 		<?php
+		// Behaviour lives in an enqueued file rather than an inline <script>
+		// (WordPress.org guideline). Enqueuing here, during admin_notices, is
+		// fine: footer scripts are printed later in admin_print_footer_scripts.
+		wp_enqueue_script(
+			'sendforce-welcome-notice',
+			SENDFORCE_PLUGIN_URL . 'assets/js/welcome-notice.js',
+			array(),
+			SENDFORCE_VERSION,
+			true
+		);
+		wp_localize_script(
+			'sendforce-welcome-notice',
+			'sendForceWelcome',
+			array(
+				'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+				'nonce'   => wp_create_nonce( 'sendforce_nonce' ),
+			)
+		);
 	}
 
 	/**

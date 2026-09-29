@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.1
-Stable tag: 1.0.39
+Stable tag: 1.0.40
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -331,6 +331,10 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.0.40 =
+* Compliance: The update notice's script is now enqueued instead of printed inline, and a few template outputs are now explicitly escaped (WordPress.org Plugin Check).
+* Security: Hardened the encoding of the OAuth connection popup page.
+
 = 1.0.39 =
 * Fixed: Admin notices (the "conflicting SMTP plugin" warning and the credential-recovery notice) could have their last row clipped by the plugin's top navigation bar. They now have proper clearance.
 * Fixed: Hardened the conflict-notice script so its dismiss and close buttons keep working reliably.
@@ -487,6 +491,9 @@ For the **complete** release history with full detail on every change, see [CHAN
 * Initial release. SMTP with 18 provider presets. HTTP API for 12 providers (SendGrid, Mailgun, SES, Brevo, SparkPost, Postmark, Elastic Email, SMTP2GO, Pepipost, SMTP.com, SocketLabs, Moosend). From name/email override. Email logging with search/filter. Email queue with exponential backoff retry. Email Test page with live SMTP debug. AES-256-CBC encrypted credential storage. Auto log cleanup. Modern admin dashboard with 7-day send chart.
 
 == Upgrade Notice ==
+
+= 1.0.40 =
+WordPress.org compliance and hardening release. Updating from 1.0.36 or earlier? This also includes 1.0.37's credential hardening: saved SMTP passwords and API keys now survive security-key/salt changes.
 
 = 1.0.30 =
 Two Email Log enhancements: filter by connection (audit one provider at a time) and a one-click "Copy diagnostic snapshot" button on log detail (bundles all the info needed for a support ticket into one clipboard blob). Schema migration adds a `provider` column to the log table — applied automatically on update.

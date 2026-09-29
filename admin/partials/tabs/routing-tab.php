@@ -52,7 +52,7 @@ $sendforce_total_routes  = count( $sendforce_routes );
 				<span class="sendforce-text-muted"><?php esc_html_e( 'When off, all emails go through your Primary connection — your rules are kept but ignored.', 'sendforce-mail-relay' ); ?></span>
 			</span>
 		</label>
-		<span class="sendforce-route-master-status<?php echo $sendforce_routing_on ? ' is-on' : ' is-off'; ?>" id="sendforce-routing-status">
+		<span class="sendforce-route-master-status<?php echo esc_attr( $sendforce_routing_on ? ' is-on' : ' is-off' ); ?>" id="sendforce-routing-status">
 			<?php echo $sendforce_routing_on ? esc_html__( 'Active', 'sendforce-mail-relay' ) : esc_html__( 'Paused', 'sendforce-mail-relay' ); ?>
 		</span>
 	</div>

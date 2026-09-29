@@ -310,7 +310,7 @@ $sendforce_changelog_inline = sendforce_parse_changelog();
 				// version they want to read.
 				$sendforce_open_attr  = $sendforce_is_current ? ' open' : '';
 				?>
-				<details class="sendforce-changelog-item<?php echo $sendforce_is_current ? ' sendforce-changelog-item--current' : ''; ?>"<?php echo $sendforce_open_attr; ?>>
+				<details class="sendforce-changelog-item<?php echo esc_attr( $sendforce_is_current ? ' sendforce-changelog-item--current' : '' ); ?>"<?php echo esc_attr( $sendforce_open_attr ); ?>>
 					<summary class="sendforce-changelog-summary">
 						<span class="sendforce-changelog-summary-chevron" aria-hidden="true">
 							<span class="dashicons dashicons-arrow-right-alt2"></span>

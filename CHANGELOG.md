@@ -9,6 +9,12 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
+## = 1.0.40 =
+
+* **Compliance — no inline script in wp-admin.** The "updated to vX" notice printed an inline `<script>`, which WordPress.org's guidelines (and Plugin Check) flag; 1.0.4 had removed inline scripts for this reason. Its behaviour now lives in `assets/js/welcome-notice.js`, enqueued only when the notice renders, with the AJAX URL and nonce passed via `wp_localize_script()`. The "×" detection also uses `closest()` so a click on a child element of the dismiss button still counts.
+* **Compliance — explicit output escaping.** Three template echoes (changelog accordion current/open state, routing on/off status class, Email Test provider-status dot) printed ternary literals without an escaping function. They were not exploitable, but Plugin Check's `OutputNotEscaped` rule flags them, so they're now wrapped in `esc_attr()`.
+* **Hardened the OAuth callback page.** The popup page embeds the result payload (which can carry provider error text) in an inline script; it's now encoded with `JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT` so a crafted message can't disrupt the HTML parser. That page is a standalone document that exits after rendering, so its inline style/script remain appropriate.
+
 ## = 1.0.39 =
 
 * **Fixed — admin notices clipped by the top bar.** The "another active SMTP plugin" warning lost its last row behind the admin UI: `.sendforce-app` uses `margin-top:-20px` with `position:relative;z-index:1`, so with a notice's `margin-bottom:0` the app's sticky top bar painted over it. The conflict notice, and the credential-recovery notice which renders in the same position, now carry bottom clearance and `z-index:2`.

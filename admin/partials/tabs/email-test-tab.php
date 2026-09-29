@@ -71,7 +71,7 @@ $sendforce_provider_name = $sendforce_provider_data['label'] ?? 'Unknown';
 				<div class="sendforce-test-conn-item">
 					<span class="sendforce-test-conn-label"><?php esc_html_e( 'Provider', 'sendforce-mail-relay' ); ?></span>
 					<span class="sendforce-test-conn-value">
-						<span class="sendforce-provider-dot sendforce-provider-dot-<?php echo $sendforce_is_configured ? 'ok' : 'error'; ?>" aria-hidden="true"></span>
+						<span class="sendforce-provider-dot sendforce-provider-dot-<?php echo esc_attr( $sendforce_is_configured ? 'ok' : 'error' ); ?>" aria-hidden="true"></span>
 						<?php echo esc_html( $sendforce_provider_name ); ?>
 					</span>
 				</div>
