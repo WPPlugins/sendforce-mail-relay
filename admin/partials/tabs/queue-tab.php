@@ -69,7 +69,7 @@ $sendforce_next_cron_ts  = wp_next_scheduled( 'sendforce_process_queue' );
 		<?php
 		echo esc_html( sprintf(
 			/* translators: %s: human-readable next-run time */
-			__( 'Next automatic run: %s (every 5 minutes via WP-Cron).', 'sendforce-mail-relay' ),
+			__( 'Next automatic run: %s (every minute via WP-Cron).', 'sendforce-mail-relay' ),
 			wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $sendforce_next_cron_ts )
 		) );
 		?>
@@ -167,6 +167,16 @@ $sendforce_next_cron_ts  = wp_next_scheduled( 'sendforce_process_queue' );
 								<span class="sendforce-badge sendforce-badge-<?php echo esc_attr( $sendforce_item->status ); ?>">
 									<?php echo esc_html( ucfirst( $sendforce_item->status ) ); ?>
 								</span>
+								<?php
+								// The provider's actual error from the last attempt (stored since
+								// 1.0.26). Shown so users can tell whether a retry will help
+								// without opening the Email Log; full text on hover.
+								if ( 'sent' !== $sendforce_item->status && '' !== (string) $sendforce_item->error ) :
+									?>
+									<span class="sendforce-help" style="display:block;margin-top:4px;color:#b32d2e;max-width:320px;" title="<?php echo esc_attr( $sendforce_item->error ); ?>">
+										<?php echo esc_html( mb_strimwidth( (string) $sendforce_item->error, 0, 90, '…' ) ); ?>
+									</span>
+								<?php endif; ?>
 							</td>
 							<td>
 								<span class="sendforce-attempts"><?php echo esc_html( $sendforce_item->attempts . '/' . $sendforce_item->max_attempts ); ?></span>

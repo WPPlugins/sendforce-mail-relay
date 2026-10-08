@@ -446,7 +446,7 @@
 			var $notice = $( '#sendforce-conn-notice' );
 			var savingLabel = sfT( 'saving', 'Saving…' );
 
-			// FluentSMTP-style busy state: spinner inside the button +
+			// Busy state: spinner inside the button +
 			// inline "Validating data" status text below. The button retains
 			// its width via inline-block so the layout doesn't jump.
 			$btn.prop( 'disabled', true )
@@ -478,7 +478,8 @@
 				socketlabs_server_id: $( '#sf-conn-socketlabs-id' ).val(),
 				outlook_tenant_id: $( '#sf-conn-outlook-tenant-id' ).val(),
 				outlook_client_id: $( '#sf-conn-outlook-client-id' ).val(),
-				gmail_client_id: $( '#sf-conn-gmail-client-id' ).val()
+				gmail_client_id: $( '#sf-conn-gmail-client-id' ).val(),
+				rate_limit:      $( '#sf-conn-rate-limit' ).val()
 			};
 
 			$.post( sendForce.ajax_url, data, function( response ) {
@@ -515,7 +516,8 @@
 									provider:        conn.provider,
 									connection_type: conn.connection_type.toLowerCase(),
 									has_password:    conn.has_password,
-									has_api_key:     conn.has_api_key
+									has_api_key:     conn.has_api_key,
+									rate_limit:      parseInt( data.rate_limit, 10 ) || 0
 								});
 								existsInArray = true;
 								return false;
@@ -528,7 +530,8 @@
 								provider:        conn.provider,
 								connection_type: conn.connection_type.toLowerCase(),
 								has_password:    conn.has_password,
-								has_api_key:     conn.has_api_key
+								has_api_key:     conn.has_api_key,
+								rate_limit:      parseInt( data.rate_limit, 10 ) || 0
 							});
 						}
 					}
@@ -582,6 +585,7 @@
 			$( '#sf-conn-mailgun-region' ).val( 'us' );
 			$( '#sf-conn-smtpcom-channel' ).val( '' );
 			$( '#sf-conn-socketlabs-id' ).val( '' );
+			$( '#sf-conn-rate-limit' ).val( '0' );
 
 			// Reset labels.
 			$( '#sf-conn-username-label' ).text( sfT( 'username', 'Username' ) );
@@ -640,6 +644,7 @@
 			$( '#sf-conn-outlook-tenant-id' ).val( conn.outlook_tenant_id || '' );
 			$( '#sf-conn-outlook-client-id' ).val( conn.outlook_client_id || '' );
 			$( '#sf-conn-gmail-client-id' ).val( conn.gmail_client_id || '' );
+			$( '#sf-conn-rate-limit' ).val( conn.rate_limit || 0 );
 
 			if ( conn.has_password ) { $( '#sf-conn-password-help' ).show(); }
 			if ( conn.has_api_key )  { $( '#sf-conn-apikey-help' ).show(); }

@@ -18,173 +18,152 @@ if ( ! defined( 'ABSPATH' ) ) {
  * groups: "Coming next" (the next release), "Planned" (later releases),
  * "Researching" (ideas being scoped).
  *
- * Each entry: title, blurb, dashicon, eta string, status (next|planned|research).
+ * Each entry: title, blurb, dashicon, status (next|planned|research). No dates or
+ * version numbers: the cards make no timing promises that can go stale.
  */
 $sendforce_roadmap = array(
 
-	// ---- Coming next (v1.1.0 — June 2026) ----
+	// ---- Setup & deliverability ----
 	array(
 		'title'  => __( 'Setup Wizard', 'sendforce-mail-relay' ),
-		'blurb'  => __( 'A guided 3-step wizard for new installs — pick your provider, paste credentials, send a test. Ships in v1.1.', 'sendforce-mail-relay' ),
+		'blurb'  => __( 'A guided 3-step wizard for new installs — pick your provider, paste credentials, send a test.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-welcome-learn-more',
-		'eta'    => __( 'June 2026 (v1.1)', 'sendforce-mail-relay' ),
-		'status' => 'next',
+		'status' => 'planned',
 	),
 	array(
 		'title'  => __( 'Domain Health Checker', 'sendforce-mail-relay' ),
-		'blurb'  => __( 'Real-time SPF, DKIM, DMARC, MX, PTR, TLS and blocklist (Spamhaus, Barracuda) status right on the dashboard. No other free SMTP plugin offers this.', 'sendforce-mail-relay' ),
+		'blurb'  => __( 'Real-time SPF, DKIM, DMARC, MX, PTR, TLS and blocklist (Spamhaus, Barracuda) status right on the dashboard.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-shield',
-		'eta'    => __( 'June 2026 (v1.1)', 'sendforce-mail-relay' ),
-		'status' => 'next',
+		'status' => 'planned',
 	),
 
-	// ---- v1.2 (July 2026) — Quick Wins Bundle ----
+	// ---- Quick wins ----
 	array(
 		'title'  => __( 'Resend email from log', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Re-send any logged email with one click — single send or bulk. A frequently requested feature.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-update-alt',
-		'eta'    => __( 'July 2026 (v1.2)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 	array(
 		'title'  => __( 'Forward emails from log', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Forward any logged email to an alternate address. Useful for archiving, support handoffs, or sending a copy to your phone.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-share-alt2',
-		'eta'    => __( 'July 2026 (v1.2)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 	array(
 		'title'  => __( 'Disable default WordPress notifications', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Granular toggles to silence specific WordPress notifications you don\'t want sent — admin email change confirmations, password resets, comment notifications, and more.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-no-alt',
-		'eta'    => __( 'July 2026 (v1.2)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 	array(
 		'title'  => __( 'Weekly digest email', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Daily summary already exists — adds a weekly cadence option for less inbox noise. Choose what stats and channels you want included.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-email-alt2',
-		'eta'    => __( 'July 2026 (v1.2)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 	array(
 		'title'  => __( 'Backup Connection discovery polish', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Auto-failover already ships in v1.0 but most users don\'t know. Adds a dashboard banner when no fallback is configured, plus a FALLBACK badge in the connection list.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-backup',
-		'eta'    => __( 'July 2026 (v1.2)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 
-	// ---- v1.3 (August 2026) — Branded Emails + Test Mode ----
+	// ---- Branded emails + Test Mode ----
 	array(
 		'title'  => __( 'Branded WordPress email templates', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Replace default WordPress emails (password reset, welcome, WooCommerce orders) with branded HTML — your logo, theme color, header and footer. Visual editor with live preview.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-art',
-		'eta'    => __( 'August 2026 (v1.3)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 	array(
 		'title'  => __( 'Test Mode (catch-all)', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Redirect every outgoing email to a single staging address with the original recipient in the subject prefix. Critical for staging sites where test orders shouldn\'t email real customers.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-controls-pause',
-		'eta'    => __( 'August 2026 (v1.3)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 
-	// ---- v1.4 (September 2026) — Migration + Rate Limit + SMS ----
+	// ---- Migration + sending caps + SMS ----
 	array(
 		'title'  => __( 'Migration importer', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'One-click import of connections and settings from WP Mail SMTP and FluentSMTP. Switch without rebuilding your configuration.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-migrate',
-		'eta'    => __( 'September 2026 (v1.4)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 	array(
-		'title'  => __( 'Rate Limiting', 'sendforce-mail-relay' ),
-		'blurb'  => __( 'Per-connection limits — minute, hour, day, week, month. Prevents account suspensions on Mailgun, SES, and other free-tier providers. Overflow auto-queues.', 'sendforce-mail-relay' ),
+		'title'  => __( 'Hourly, daily & monthly sending caps', 'sendforce-mail-relay' ),
+		'blurb'  => __( 'Per-minute pacing per connection shipped in 1.1.0. Next: hour, day and month caps, so a connection never exceeds a provider quota such as Gmail\'s daily sending limit. Overflow stays queued for the next window.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-clock',
-		'eta'    => __( 'September 2026 (v1.4)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 	array(
 		'title'  => __( 'SMS / Twilio alerts', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'A new alert channel via Twilio SMS — get a text message when your mail starts failing, even when you\'re away from your desk.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-smartphone',
-		'eta'    => __( 'September 2026 (v1.4)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 
-	// ---- v1.5 (October 2026) — Reputation Moat ----
+	// ---- Reputation ----
 	array(
 		'title'  => __( 'Bounce tracking & blocklist', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Webhook receivers for SES, SendGrid, Mailgun, and Postmark. Auto-block addresses with repeated hard bounces to protect your sender reputation.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-warning',
-		'eta'    => __( 'October 2026 (v1.5)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 	array(
 		'title'  => __( 'Setup Health Dashboard', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Proactive insights: "Your bounce rate is 12% — industry average is 2%", "Your Zoho token expires in 7 days", "You\'ve used 4,500 of 5,000 SendGrid free-tier sends this month."', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-chart-line',
-		'eta'    => __( 'October 2026 (v1.5)', 'sendforce-mail-relay' ),
 		'status' => 'planned',
 	),
 
-	// ---- Researching (parking lot — Month 7+) ----
+	// ---- Researching (parking lot) ----
 	array(
 		'title'  => __( 'WordPress Multisite support', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Centralized network admin settings + subsite log management for agencies running multi-tenant networks.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-networking',
-		'eta'    => __( 'Researching', 'sendforce-mail-relay' ),
 		'status' => 'research',
 	),
 	array(
 		'title'  => __( 'Per-plugin routing UI', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Visual routing controls embedded directly into WooCommerce, WPForms, and Gravity Forms — pick a connection per form, per email type, per workflow.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-randomize',
-		'eta'    => __( 'Researching', 'sendforce-mail-relay' ),
 		'status' => 'research',
 	),
 	array(
 		'title'  => __( 'IP warming wizard', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'A guided ramp-up assistant for new SES, Mailgun, and dedicated-IP accounts — gradually increases volume to build sender reputation safely.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-chart-area',
-		'eta'    => __( 'Researching', 'sendforce-mail-relay' ),
 		'status' => 'research',
 	),
 	array(
 		'title'  => __( 'REST API for external apps', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Send mail through your configured SendForce connections from external apps — useful for headless setups, mobile apps, and custom integrations.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-rest-api',
-		'eta'    => __( 'Researching', 'sendforce-mail-relay' ),
 		'status' => 'research',
 	),
 	array(
 		'title'  => __( 'Email preview queue', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'A manual approval step before emails leave the server — useful for compliance-sensitive workflows or staging environments where someone needs to sign off on outgoing mail.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-visibility',
-		'eta'    => __( 'Researching', 'sendforce-mail-relay' ),
 		'status' => 'research',
 	),
 	array(
 		'title'  => __( 'A/B testing for subject lines', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Split-test subject lines and From identities for outgoing transactional emails. See which version gets more opens, automatically pick the winner.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-chart-pie',
-		'eta'    => __( 'Researching', 'sendforce-mail-relay' ),
 		'status' => 'research',
 	),
 	array(
 		'title'  => __( 'AI content audits', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'Run outgoing emails through a spam-score and readability check before they send. Flag risky phrasing, broken links, missing alt text, and more.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-lightbulb',
-		'eta'    => __( 'Researching', 'sendforce-mail-relay' ),
 		'status' => 'research',
 	),
 	array(
 		'title'  => __( 'Pro tier launch', 'sendforce-mail-relay' ),
 		'blurb'  => __( 'A potential paid tier built on top of the free plugin — likely wedge: bounce tracking + multisite + priority support. Free plugin keeps everything it has today.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-star-filled',
-		'eta'    => __( 'Researching', 'sendforce-mail-relay' ),
 		'status' => 'research',
 	),
 );
@@ -268,10 +247,6 @@ foreach ( $sendforce_roadmap as $sendforce_item ) {
 					</div>
 					<h3 class="sendforce-upcoming-card-title"><?php echo esc_html( $sendforce_item['title'] ); ?></h3>
 					<p class="sendforce-upcoming-card-blurb"><?php echo esc_html( $sendforce_item['blurb'] ); ?></p>
-					<div class="sendforce-upcoming-card-foot">
-						<span class="dashicons dashicons-calendar-alt" aria-hidden="true"></span>
-						<span><?php echo esc_html( $sendforce_item['eta'] ); ?></span>
-					</div>
 				</div>
 			<?php endforeach; ?>
 		</div>

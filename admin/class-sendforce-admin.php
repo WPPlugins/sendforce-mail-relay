@@ -709,6 +709,7 @@ class SendForce_Admin {
 				'outlook_client_id'    => $conn['outlook_client_id'] ?? '',
 				'gmail_client_id'      => $conn['gmail_client_id'] ?? '',
 				'oauth_email'          => $conn['oauth_email'] ?? '',
+				'rate_limit'           => absint( $conn['rate_limit'] ?? 0 ),
 			);
 		}
 
@@ -1883,6 +1884,9 @@ class SendForce_Admin {
 			'outlook_tenant_id'    => sanitize_text_field( wp_unslash( $_POST['outlook_tenant_id'] ?? '' ) ),
 			'outlook_client_id'    => sanitize_text_field( wp_unslash( $_POST['outlook_client_id'] ?? '' ) ),
 			'gmail_client_id'      => sanitize_text_field( wp_unslash( $_POST['gmail_client_id'] ?? '' ) ),
+			// Max emails per minute this connection may send from the queue
+			// (0 = unlimited). Clamped so a typo can't stall or flood a connection.
+			'rate_limit'           => min( 10000, absint( wp_unslash( $_POST['rate_limit'] ?? 0 ) ) ),
 		);
 
 		// Secrets are NOT run through sanitize_text_field(): it strips tags,
@@ -2311,7 +2315,7 @@ class SendForce_Admin {
 	/**
 	 * AJAX: trigger the email queue processor on demand. Same handler the
 	 * cron event runs, but invoked synchronously from a click on the Queue
-	 * tab so users don't have to wait up to 5 minutes for WP-Cron.
+	 * tab so users don't have to wait for the next WP-Cron run.
 	 */
 	public function ajax_process_queue_now() {
 		check_ajax_referer( 'sendforce_nonce', 'nonce' );

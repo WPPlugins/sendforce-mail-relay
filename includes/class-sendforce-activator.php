@@ -175,7 +175,8 @@ class SendForce_Activator {
 		add_filter( 'cron_schedules', array( __CLASS__, 'register_cron_schedule' ) );
 
 		if ( ! wp_next_scheduled( 'sendforce_process_queue' ) ) {
-			wp_schedule_event( time(), 'sendforce_every_5_minutes', 'sendforce_process_queue' );
+			// Every minute only while the queue is on; see SendForce_Queue::desired_schedule().
+			wp_schedule_event( time(), SendForce_Queue::desired_schedule(), 'sendforce_process_queue' );
 		}
 
 		if ( ! wp_next_scheduled( 'sendforce_cleanup_logs' ) ) {
@@ -197,6 +198,10 @@ class SendForce_Activator {
 		// Literal string — see add_cron_schedule() in class-sendforce-mailer.php
 		// for the rationale (cron_schedules filter fires before init, calling
 		// __() here triggers WP 6.7+'s early-translation notice).
+		$schedules['sendforce_every_minute']    = array(
+			'interval' => MINUTE_IN_SECONDS,
+			'display'  => 'Every Minute (SendForce Mail Relay)',
+		);
 		$schedules['sendforce_every_5_minutes'] = array(
 			'interval' => 300,
 			'display'  => 'Every 5 Minutes (SendForce Mail Relay)',

@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.1
-Stable tag: 1.0.40
+Stable tag: 1.1.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -59,10 +59,10 @@ Reliable SMTP and email-API delivery for WordPress, with email logging, queue, r
 = Features =
 
 * **Multiple connections with automatic fallback** — configure a primary connection (e.g. Amazon SES) plus a fallback (e.g. Mailgun, SMTP, or PHP mail). If the primary returns an error, the fallback is attempted automatically. Both attempts are logged so you have a full audit trail; recovered emails carry a "Recovered via fallback" badge in the log detail view.
-* **Smart Routing Rules** — send different emails through different connections based on rules you define. Match by recipient domain, recipient pattern (glob), sender email or domain, source plugin (auto-detected for WooCommerce, Contact Form 7, WPForms, Gravity Forms, Ninja Forms, Fluent Forms, Forminator, Easy Digital Downloads, MemberPress, LearnDash, MailPoet, BuddyPress, bbPress and more), subject contains, time of day, or weekday. Rules are evaluated top-down (first match wins) and can target a single connection, a round-robin pool, or WordPress phpmail(). Includes inline rule editor, master enable/disable toggle, "Test Routing" tool, and a "via rule:" badge on the Email Log so you can see exactly which rule fired for any send.
+* **Smart Routing Rules** — send different emails through different connections based on rules you define. Match by recipient domain, recipient pattern (glob), sender email or domain, source plugin (auto-detected for WooCommerce, Contact Form 7, WPForms, Gravity Forms, Ninja Forms, Fluent Forms, Forminator, Easy Digital Downloads, MemberPress, LearnDash, MailPoet, BuddyPress, bbPress and more), subject contains, time of day, or weekday. Rules are evaluated top-down (first match wins) and send through the connection you choose (including a PHP Mail connection). Includes inline rule editor, master enable/disable toggle, "Test Routing" tool, and a "via rule:" badge on the Email Log so you can see exactly which rule fired for any send.
 * **One-click provider presets** — pre-filled host, port, encryption, and API endpoint for every supported provider. Just paste your API key or password.
 * **Email Log** — every outgoing email logged with status, recipient, subject, headers, error message, and timestamp. Filter by status, search by keyword, filter by date range, export to CSV or JSON.
-* **Email Queue with retry** — queue mode prevents rate-limit errors and timeouts on bulk sends. Failed emails auto-retry on exponential backoff (5 min → 15 min → 45 min).
+* **Email Queue with retry and per-connection pacing** — queue mode prevents rate-limit errors and timeouts on bulk sends. Set a "Max emails per minute" on each connection (e.g. a slow pace for Gmail API, a fast one for Amazon SES). Failed emails auto-retry on exponential backoff (5 min → 15 min → 45 min).
 * **Email Test page** — send a test email with live SMTP debug log output. Diagnose connection problems instantly.
 * **Failure alerts** — push delivery failures to Telegram, Slack, Discord, Microsoft Teams, Google Chat, Pushover, or any custom webhook.
 * **Sender Identity override** — force every email to use a custom From name and From address site-wide.
@@ -100,7 +100,9 @@ Yes. All credentials are encrypted using AES-256-CBC encryption before being sto
 
 = What does the email queue do? =
 
-When enabled, emails are stored in a database queue instead of being sent immediately. A WP-Cron job processes the queue every 5 minutes, sending emails in batches. Failed emails are retried with exponential backoff (5 min → 15 min → 45 min).
+When enabled, emails are stored in a database queue instead of being sent immediately. A WP-Cron job processes the queue every minute, sending emails in batches; each run stops after about 20 seconds so it stays within typical host PHP time limits. You can also set a "Max emails per minute" on each connection to pace sending for providers with strict rate limits, such as the Gmail API. Failed emails are retried with exponential backoff (5 min → 15 min → 45 min).
+
+Tip: WP-Cron only runs when your site receives visits, so on low-traffic sites the queue can lag. For reliable timing, disable WP-Cron and trigger it from a real server cron job every minute.
 
 = Will SendForce Mail Relay send ALL WordPress emails including WooCommerce? =
 
@@ -331,6 +333,15 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.1.0 =
+* New: Per-connection sending pace. Set "Max emails per minute" on any connection and the Email Queue paces sends through it — e.g. a slow pace for the Gmail API and a fast one for Amazon SES. Connections are paced independently, and a backlog on one never holds up the others.
+* Improved: While enabled, the Email Queue now runs every minute (was every 5 minutes), and each run stops after about 20 seconds so it stays within host PHP time limits. Sites that don't use the queue keep the 5-minute check.
+* Improved: The Queue tab now shows each failed or retrying email's last provider error.
+* Changed: The roadmap on the What's New tab no longer shows target dates or versions, and reflects what has shipped.
+* Fixed: With the Email Queue enabled, emails sent through an API connection (Gmail API, Amazon SES, SendGrid, etc.) were delivered immediately instead of being queued, and an API email processed from the queue could also be sent a second time through PHP mail.
+* Fixed: If two queue runs overlapped (for example a scheduled run and "Process Queue Now"), the same email could be sent twice. Each email is now claimed by exactly one run.
+* Fixed: With the Email Queue enabled, a Smart Routing rule could leave its connection active for later emails in the same page load.
+
 = 1.0.40 =
 * Compliance: The update notice's script is now enqueued instead of printed inline, and a few template outputs are now explicitly escaped (WordPress.org Plugin Check).
 * Security: Hardened the encoding of the OAuth connection popup page.
@@ -491,6 +502,9 @@ For the **complete** release history with full detail on every change, see [CHAN
 * Initial release. SMTP with 18 provider presets. HTTP API for 12 providers (SendGrid, Mailgun, SES, Brevo, SparkPost, Postmark, Elastic Email, SMTP2GO, Pepipost, SMTP.com, SocketLabs, Moosend). From name/email override. Email logging with search/filter. Email queue with exponential backoff retry. Email Test page with live SMTP debug. AES-256-CBC encrypted credential storage. Auto log cleanup. Modern admin dashboard with 7-day send chart.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Recommended if you use the Email Queue: fixes API connections bypassing the queue and possible duplicate sends, and adds per-connection "Max emails per minute" pacing. While enabled, the queue now runs every minute.
 
 = 1.0.40 =
 WordPress.org compliance and hardening release. Updating from 1.0.36 or earlier? This also includes 1.0.37's credential hardening: saved SMTP passwords and API keys now survive security-key/salt changes.

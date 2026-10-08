@@ -442,6 +442,13 @@ $sendforce_connections = array_values(
 					</div>
 				</div><!-- /.sendforce-api-config-form -->
 
+				<!-- Sending limit (queue pacing) -->
+				<div class="sendforce-field" style="margin-top:20px;">
+					<label for="sf-conn-rate-limit" class="sendforce-label"><?php esc_html_e( 'Max emails per minute', 'sendforce-mail-relay' ); ?></label>
+					<input type="number" id="sf-conn-rate-limit" class="sendforce-input" style="max-width:160px;" min="0" max="10000" step="1" value="0" />
+					<span class="sendforce-help"><?php esc_html_e( 'Paces how fast the Email Queue sends through this connection — useful for providers with strict rate limits, such as the Gmail API. 0 = no limit. Only applies when the Email Queue is enabled; emails sent immediately are not paced.', 'sendforce-mail-relay' ); ?></span>
+				</div>
+
 				<!-- Save / Cancel buttons -->
 				<div class="sendforce-form-actions" style="margin-top:20px;">
 					<button type="button" id="sendforce-conn-save" class="sendforce-btn sendforce-btn-primary sendforce-btn-lg">

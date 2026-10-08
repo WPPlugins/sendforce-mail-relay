@@ -421,8 +421,12 @@ class SendForce_Router {
 	private static function settings_for_connection( $connection_id ) {
 		$base = get_option( 'sendforce_settings', array() );
 
+		// `_connection_id` records which connection was chosen, so callers that
+		// only receive the merged settings array (e.g. the queue's per-connection
+		// rate limiter) can tell connections apart.
 		if ( 'phpmail' === $connection_id ) {
-			$base['provider'] = 'phpmail';
+			$base['provider']       = 'phpmail';
+			$base['_connection_id'] = 'phpmail';
 			return $base;
 		}
 		if ( empty( $connection_id ) ) {
@@ -438,6 +442,7 @@ class SendForce_Router {
 						$base[ $k ] = $c[ $k ];
 					}
 				}
+				$base['_connection_id'] = $connection_id;
 				return $base;
 			}
 		}

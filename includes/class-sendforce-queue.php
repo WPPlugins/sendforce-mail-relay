@@ -43,11 +43,64 @@ class SendForce_Queue {
 		$settings = get_option( 'sendforce_settings', array() );
 
 		if ( ! empty( $settings['queue_enabled'] ) ) {
-			add_filter( 'pre_wp_mail', array( $this, 'intercept_mail' ), 10, 2 );
+			// Priority 3: after Simulation Mode (1), but BEFORE Smart Routing (5)
+			// and the API sender (10). At 10 the API sender — registered first —
+			// ran before the queue: API connections delivered immediately and were
+			// never queued, and while processing the queue the API result was then
+			// discarded, so core sent the same email again through PHPMailer.
+			// Running before routing also means routing never swaps connection
+			// settings for an email that is only being queued (the swap is undone
+			// on wp_mail_succeeded/failed, which never fire for a queued email).
+			add_filter( 'pre_wp_mail', array( $this, 'intercept_mail' ), 3, 2 );
 		}
 
 		// Process queue on cron.
 		add_action( 'sendforce_process_queue', array( $this, 'process_queue' ) );
+
+		// Move existing installs onto the 1-minute schedule. Hooked to `init`
+		// (not run here) so the cron_schedules filter that defines
+		// `sendforce_every_minute` is guaranteed to be registered first.
+		add_action( 'init', array( __CLASS__, 'ensure_schedule' ) );
+	}
+
+	/**
+	 * Recurrence the queue processor should use right now.
+	 *
+	 * Every minute while the Email Queue is enabled, so per-connection "max
+	 * emails per minute" limits pace sends smoothly. Every 5 minutes while it
+	 * is disabled — still enough to drain rows left over from when it was on,
+	 * without making every site spawn WP-Cron's background request once a
+	 * minute just for a feature most sites don't use.
+	 *
+	 * @return string Schedule name.
+	 */
+	public static function desired_schedule() {
+		$settings = get_option( 'sendforce_settings', array() );
+		return ! empty( $settings['queue_enabled'] ) ? 'sendforce_every_minute' : 'sendforce_every_5_minutes';
+	}
+
+	/**
+	 * Keep the queue event on the recurrence desired_schedule() asks for.
+	 *
+	 * Activation only fires on activate, not on update, so existing installs
+	 * carry the old 5-minute event; toggling the queue also changes the target.
+	 * This reschedules when they differ (and re-creates a missing event).
+	 * Otherwise it's a single cheap wp_get_schedule() lookup per request.
+	 */
+	public static function ensure_schedule() {
+		$desired = self::desired_schedule();
+		if ( $desired === wp_get_schedule( 'sendforce_process_queue' ) ) {
+			return;
+		}
+		// Never clear the existing event unless the replacement schedule is
+		// actually registered — otherwise the queue would be left with no cron
+		// event at all and silently stop sending.
+		$schedules = wp_get_schedules();
+		if ( empty( $schedules[ $desired ] ) ) {
+			return;
+		}
+		wp_clear_scheduled_hook( 'sendforce_process_queue' );
+		wp_schedule_event( time() + MINUTE_IN_SECONDS, $desired, 'sendforce_process_queue' );
 	}
 
 	/**
@@ -58,9 +111,11 @@ class SendForce_Queue {
 	 * @return bool|null Null to proceed normally, or true to short-circuit.
 	 */
 	public function intercept_mail( $return, $atts ) {
-		// Don't intercept if we're processing the queue.
+		// Sending FROM the queue: never re-queue, but don't discard a result an
+		// earlier filter produced (e.g. Simulation Mode) — returning null here
+		// would make core send the email for real.
 		if ( self::$processing ) {
-			return null;
+			return $return;
 		}
 
 		// Consume the one-shot bypass flag up front so it can never leak to a
@@ -174,6 +229,13 @@ class SendForce_Queue {
 			)
 		);
 
+		// Fetch a wider window of candidates than we will send. Rows whose
+		// connection has used up its per-minute allowance are skipped (left
+		// queued for the next run), so without the wider window a backlog for
+		// one rate-limited connection would starve every other connection's
+		// mail queued behind it. batch_size still caps how many are SENT.
+		$candidate_limit = min( 1000, max( 1, $batch_size ) * 5 );
+
 		$emails = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			$wpdb->prepare(
 				"SELECT * FROM {$wpdb->prefix}sendforce_queue
@@ -183,7 +245,7 @@ class SendForce_Queue {
 				ORDER BY created_at ASC
 				LIMIT %d",
 				$now,
-				$batch_size
+				$candidate_limit
 			)
 		);
 
@@ -207,18 +269,24 @@ class SendForce_Queue {
 		// phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- deliberately pairing local-epoch with gmdate() to match current_time('mysql').
 		$lease_expires = gmdate( 'Y-m-d H:i:s', current_time( 'timestamp' ) + ( 10 * MINUTE_IN_SECONDS ) );
 
+		/**
+		 * Filter how long one queue run may keep sending, in seconds.
+		 *
+		 * Hosts often cap PHP worker time (commonly 30s). Stopping well inside
+		 * that keeps a run from being killed mid-send; anything left over goes
+		 * out on the next run a minute later.
+		 *
+		 * @param int $seconds Default 20.
+		 */
+		$deadline = microtime( true ) + max( 1, (int) apply_filters( 'sendforce_queue_time_budget', 20 ) );
+		$sent_in_run = 0;
+		$rate_limits = self::get_rate_limits();
+		$default_id  = (string) ( $settings['default_connection'] ?? '' );
+
 		foreach ( $emails as $email ) {
-			// Mark as processing AND extend the lease.
-			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				$wpdb->prefix . 'sendforce_queue',
-				array(
-					'status'        => 'processing',
-					'next_retry_at' => $lease_expires,
-				),
-				array( 'id' => $email->id ),
-				array( '%s', '%s' ),
-				array( '%d' )
-			);
+			if ( $sent_in_run >= $batch_size || microtime( true ) >= $deadline ) {
+				break; // Remaining rows stay queued for the next run.
+			}
 
 			// Decode attachments.
 			$attachments = json_decode( $email->attachments, true );
@@ -228,6 +296,46 @@ class SendForce_Queue {
 
 			// Parse headers back into array.
 			$headers = ! empty( $email->headers ) ? explode( "\n", $email->headers ) : array();
+
+			// Per-connection rate limit. Work out which connection this email will
+			// go through and skip it — without claiming it — if that connection
+			// has already used its allowance for the current minute. It stays
+			// queued and is picked up again on a later run.
+			$conn_id = self::predict_connection_id(
+				array(
+					'to'          => $email->to_email,
+					'subject'     => $email->subject,
+					'message'     => $email->message,
+					'headers'     => $headers,
+					'attachments' => $attachments,
+				),
+				$default_id
+			);
+			if ( self::is_rate_limited( $conn_id, $rate_limits ) ) {
+				continue;
+			}
+
+			// Atomically claim the row. The UPDATE only matches if the row is
+			// still in the exact state we selected (same status family and
+			// attempt count), so when two runs overlap — a cron tick and the
+			// "Process Queue Now" button, or two cron workers — only one of them
+			// gets affected-rows = 1 and sends; the other skips. The old
+			// SELECT-then-UPDATE let both runs send the same email.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- table name is from $wpdb->prefix + literal; values are parameterized.
+			$claimed = $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$wpdb->prefix}sendforce_queue
+					SET status = 'processing', next_retry_at = %s
+					WHERE id = %d AND status IN ('queued', 'failed') AND attempts = %d",
+					$lease_expires,
+					$email->id,
+					absint( $email->attempts )
+				)
+			);
+			if ( 1 !== (int) $claimed ) {
+				continue; // Another run already took this row.
+			}
+			++$sent_in_run;
 
 			// Capture the real failure reason from wp_mail_failed so we can
 			// store the provider's actual error (e.g. "AADSTS… token expired",
@@ -266,8 +374,18 @@ class SendForce_Queue {
 			// the primary's failure). Treat that recovery as success — otherwise
 			// this row would be re-queued and the fallback would send the same
 			// email again on the next cron run.
-			if ( ! $sent && class_exists( 'SendForce_Mailer' ) && SendForce_Mailer::$last_send_used_fallback ) {
+			$used_fallback = class_exists( 'SendForce_Mailer' ) && SendForce_Mailer::$last_send_used_fallback;
+			if ( ! $sent && $used_fallback ) {
 				$sent = true;
+			}
+
+			// Count this attempt against the connection's per-minute allowance.
+			// Failed attempts count too — the provider still received a request
+			// (and a rate-limit rejection is itself a reason to slow down). A
+			// fallback recovery also spent one of the fallback's sends.
+			self::count_send( $conn_id, $rate_limits );
+			if ( $used_fallback && ! empty( $settings['fallback_connection'] ) ) {
+				self::count_send( (string) $settings['fallback_connection'], $rate_limits );
 			}
 
 			$attempts = absint( $email->attempts ) + 1;
@@ -313,6 +431,101 @@ class SendForce_Queue {
 		}
 
 		self::$processing = false;
+	}
+
+	/**
+	 * Map of connection id => max emails per minute (only connections with a
+	 * limit set; 0 / missing means unlimited).
+	 *
+	 * @return array<string,int>
+	 */
+	private static function get_rate_limits() {
+		$limits = array();
+		foreach ( (array) get_option( 'sendforce_connections', array() ) as $conn ) {
+			if ( ! is_array( $conn ) || empty( $conn['id'] ) ) {
+				continue;
+			}
+			$limit = absint( $conn['rate_limit'] ?? 0 );
+			if ( $limit > 0 ) {
+				$limits[ (string) $conn['id'] ] = $limit;
+			}
+		}
+		return $limits;
+	}
+
+	/**
+	 * Work out which connection a queued email will be sent through: the
+	 * Smart Routing target if a rule matches, otherwise the primary.
+	 *
+	 * The router caches its decision per set of wp_mail attributes for the
+	 * rest of the request, so when wp_mail() then resolves the same email it
+	 * gets the same answer — including for random round-robin rules. That only
+	 * holds if these attributes match the ones WordPress builds, so mirror
+	 * core's shape: WP 6.9+ adds an `embeds` argument to wp_mail().
+	 *
+	 * @param array  $atts       to, subject, message, headers, attachments.
+	 * @param string $default_id Primary connection id.
+	 * @return string Connection id ('' when nothing is configured).
+	 */
+	private static function predict_connection_id( $atts, $default_id ) {
+		static $has_embeds = null;
+		if ( null === $has_embeds ) {
+			$has_embeds = function_exists( 'wp_mail' ) && ( new ReflectionFunction( 'wp_mail' ) )->getNumberOfParameters() >= 6;
+		}
+		if ( $has_embeds ) {
+			$atts['embeds'] = array();
+		}
+
+		if ( class_exists( 'SendForce_Router' ) ) {
+			$routed = SendForce_Router::resolve_connection_for( $atts );
+			if ( is_array( $routed ) && ! empty( $routed['_connection_id'] ) ) {
+				return (string) $routed['_connection_id'];
+			}
+		}
+		return $default_id;
+	}
+
+	/**
+	 * Transient key for a connection's send counter in the current minute.
+	 * The window is a UTC calendar minute, so every concurrent run agrees on it.
+	 *
+	 * @param string $conn_id Connection id.
+	 * @return string
+	 */
+	private static function rate_key( $conn_id ) {
+		return 'sendforce_rl_' . md5( $conn_id ) . '_' . gmdate( 'YmdHi' );
+	}
+
+	/**
+	 * Whether a connection has used up its allowance for the current minute.
+	 *
+	 * @param string $conn_id     Connection id.
+	 * @param array  $rate_limits From get_rate_limits().
+	 * @return bool
+	 */
+	private static function is_rate_limited( $conn_id, $rate_limits ) {
+		if ( '' === $conn_id || empty( $rate_limits[ $conn_id ] ) ) {
+			return false;
+		}
+		return (int) get_transient( self::rate_key( $conn_id ) ) >= $rate_limits[ $conn_id ];
+	}
+
+	/**
+	 * Record one send against a rate-limited connection's current minute.
+	 * Unlimited connections aren't tracked. The read-increment-write isn't
+	 * atomic across parallel runs, so a limit can be overshot by a send or two
+	 * when runs overlap; the atomic row claim still guarantees no email is
+	 * ever sent twice.
+	 *
+	 * @param string $conn_id     Connection id.
+	 * @param array  $rate_limits From get_rate_limits().
+	 */
+	private static function count_send( $conn_id, $rate_limits ) {
+		if ( '' === $conn_id || empty( $rate_limits[ $conn_id ] ) ) {
+			return;
+		}
+		$key = self::rate_key( $conn_id );
+		set_transient( $key, (int) get_transient( $key ) + 1, 2 * MINUTE_IN_SECONDS );
 	}
 
 	/**
