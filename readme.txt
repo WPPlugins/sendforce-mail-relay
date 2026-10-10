@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.1
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,6 +14,10 @@ Reliable SMTP and email-API delivery for WordPress, with email logging, queue, r
 == Description ==
 
 **SendForce Mail Relay is a free, open-source WordPress SMTP and email-API plugin** that fixes the "WordPress emails not being delivered" problem. Send WooCommerce order emails, Contact Form 7 / WPForms / Gravity Forms submissions, password resets, registration confirmations, and any other `wp_mail()` traffic through Amazon SES, SendGrid, Mailgun, Brevo (Sendinblue), Postmark, Zoho ZeptoMail, Gmail API, Microsoft 365, or any standard SMTP server — with full email logging, queue, retry, and failure alerts.
+
+= Video overview =
+
+https://youtu.be/dUv4HolX5dk
 
 = Why SendForce Mail Relay =
 
@@ -332,6 +336,9 @@ We recommend adding a note to your site's privacy policy if you log email conten
 == Changelog ==
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
+
+= 1.1.1 =
+* Docs: Added a video overview to the plugin description.
 
 = 1.1.0 =
 * New: Per-connection sending pace. Set "Max emails per minute" on any connection and the Email Queue paces sends through it — e.g. a slow pace for the Gmail API and a fast one for Amazon SES. Connections are paced independently, and a backlog on one never holds up the others.

@@ -9,6 +9,10 @@
 > file directly, so you can also browse the full history without leaving
 > WordPress.
 
+## = 1.1.1 =
+
+* **Docs — video overview.** Added a YouTube walkthrough to the readme's Description section (https://youtu.be/dUv4HolX5dk), which WordPress.org embeds as a playable video on the plugin page. No code changes.
+
 ## = 1.1.0 =
 
 * **New — per-connection sending pace.** Each connection has a "Max emails per minute" setting (0 = unlimited). When the Email Queue sends, it works out which connection each email will go through — the Smart Routing target if a rule matches, otherwise the primary — and skips the email for this run (leaving it queued, unclaimed) once that connection has used its allowance for the current UTC minute. Nothing sleeps, so runs stay short. The queue fetches a wider candidate window (5× the batch size, max 1,000) than it sends, so a backlog on one rate-limited connection can't starve the others. Every attempt counts against the allowance, failures included, and a fallback recovery also counts against the fallback connection. Per-minute counters are transients; parallel runs can overshoot a limit by a send or two, but never send an email twice. The router now records the chosen connection in the merged settings as `_connection_id`, and the queue's prediction mirrors core's `wp_mail()` attributes (including WP 6.9+'s `embeds`) so the router's per-request cache returns the same answer at send time, round-robin rules included.
