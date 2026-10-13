@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.1
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -77,7 +77,7 @@ https://youtu.be/dUv4HolX5dk
 * **`WP_DEBUG_LOG` integration** — optional mirroring of SMTP and API debug output to `debug.log`.
 * **Automatic log cleanup** — configurable retention period (default 30 days).
 * **Privacy-friendly** — optional disable of email-body logging for GDPR / privacy compliance.
-* **Multisite compatible.**
+* **WordPress Multisite** — Network Activate once and every site sets itself up automatically, including sites added later. Each site has its own connections, logs and queue; deleting a site or uninstalling the plugin cleans up every site's data.
 
 = Works with all major WordPress plugins =
 
@@ -122,7 +122,15 @@ By default, SendForce Mail Relay logs: recipient email, subject, headers, status
 
 = What happens to my data when I uninstall the plugin? =
 
-All plugin data (database tables, settings, and scheduled events) is completely removed when you delete the plugin through the WordPress admin.
+All plugin data (database tables, settings, and scheduled events) is completely removed when you delete the plugin through the WordPress admin. On a Multisite network, this happens on every site.
+
+= Which From address do my emails use? =
+
+If you set a From email in Settings → Sender Identity, every email uses it, on every connection and every Smart Routing rule. If you leave it empty, each email keeps the From address the sending plugin chose (for example WooCommerce's store address); emails that don't set one use your site's admin email. Smart Routing never changes the From — it only picks which connection sends. Gmail and Microsoft 365 API connections always send as the connected account. Your email provider must accept the From you use: most only allow addresses on domains you've verified with them.
+
+= Does it work on WordPress Multisite? =
+
+Yes. Network Activate the plugin and each site sets itself up on its first visit, including sites created later. Every site is configured separately, with its own connections, sender identity, logs, queue and routing rules; there is no shared network-wide connection yet. When you delete a site, its SendForce data is removed with it. If you use a real server cron instead of WP-Cron, make sure it runs cron for every site, not just the main site, so each site's queue and log cleanup run on time.
 
 = Does this plugin track me or phone home? =
 
@@ -337,6 +345,13 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.1.2 =
+* New: WordPress Multisite support. After Network Activate, every site sets itself up on its first visit, including sites created later. Previously only the main site was set up, so other sites' emails were not logged or queued.
+* New: Deleting a site from a network now removes its SendForce data, and uninstalling the plugin cleans up every site.
+* Fixed: On updates, setup now completes on the first request of any kind, not only when an admin opens the dashboard.
+* Fixed: Uninstalling now also removes the queue's per-minute pacing counters.
+* Fixed: With an API connection (SendGrid, Amazon SES, Mailgun and others) and no Sender Identity set, the From address chosen by the sending plugin — such as WooCommerce's store address — was replaced with the site's admin email. API connections now keep it, the same as SMTP connections, including on Smart Routing rules. Gmail and Microsoft 365 API connections are unchanged, as they always send as the connected account.
+
 = 1.1.1 =
 * Docs: Added a video overview to the plugin description.
 
@@ -509,6 +524,9 @@ For the **complete** release history with full detail on every change, see [CHAN
 * Initial release. SMTP with 18 provider presets. HTTP API for 12 providers (SendGrid, Mailgun, SES, Brevo, SparkPost, Postmark, Elastic Email, SMTP2GO, Pepipost, SMTP.com, SocketLabs, Moosend). From name/email override. Email logging with search/filter. Email queue with exponential backoff retry. Email Test page with live SMTP debug. AES-256-CBC encrypted credential storage. Auto log cleanup. Modern admin dashboard with 7-day send chart.
 
 == Upgrade Notice ==
+
+= 1.1.2 =
+Adds full WordPress Multisite support, and API connections now keep the From address set by plugins like WooCommerce. If your provider only accepts specific verified addresses, set one in Settings → Sender Identity before updating.
 
 = 1.1.0 =
 Recommended if you use the Email Queue: fixes API connections bypassing the queue and possible duplicate sends, and adds per-connection "Max emails per minute" pacing. While enabled, the queue now runs every minute.

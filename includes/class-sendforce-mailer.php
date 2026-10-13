@@ -350,6 +350,8 @@ class SendForce_Mailer {
 		$headers     = $atts['headers'] ?? '';
 		$attachments = $atts['attachments'] ?? array();
 
+		// Use the From the sending plugin chose, as core does for SMTP sends.
+		$mailer->apply_message_from( $headers );
 		$sent = $mailer->send( $to, $subject, $message, $headers, $attachments );
 
 		// Attach captured request/response so the logger can persist it.
@@ -454,6 +456,7 @@ class SendForce_Mailer {
 			// API fallback: call the provider directly.
 			$mailer = SendForce_API_Mailer::get_instance( $provider, $fallback );
 			if ( $mailer ) {
+				$mailer->apply_message_from( $atts['headers'] ?? '' );
 				$sent = $mailer->send(
 					$atts['to'] ?? '',
 					$atts['subject'] ?? '',

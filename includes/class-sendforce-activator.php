@@ -22,10 +22,30 @@ class SendForce_Activator {
 	 */
 	public static function activate() {
 		self::migrate_from_old_version();
-		self::create_tables();
+		self::setup_site();
+		self::reset_conflict_dismissed();
+	}
+
+	/**
+	 * Everything one site needs to run the plugin: default options, cron
+	 * events and database tables. Safe to run repeatedly (every step checks
+	 * before acting).
+	 *
+	 * Runs on activation for the site being activated, and lazily from
+	 * sendforce_maybe_setup_site() on the first request to any site whose
+	 * stored sendforce_db_version doesn't match the plugin. That lazy path is
+	 * what sets up the other sites of a Multisite network: Network Activate
+	 * only fires the activation hook on the main site, and sites created later
+	 * never fire it at all.
+	 *
+	 * Tables are created last because create_tables() records
+	 * sendforce_db_version, the "this site is set up" marker — if anything
+	 * before it fails, the next request simply tries again.
+	 */
+	public static function setup_site() {
 		self::set_default_options();
 		self::schedule_events();
-		self::reset_conflict_dismissed();
+		self::create_tables();
 	}
 
 	/**

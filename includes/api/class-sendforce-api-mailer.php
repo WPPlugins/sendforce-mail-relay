@@ -35,6 +35,32 @@ abstract class SendForce_API_Mailer {
 	protected $last_debug = array();
 
 	/**
+	 * From address/name chosen for the current email by the code that sent
+	 * it (a From: header or the wp_mail_from / wp_mail_from_name filters), set
+	 * by apply_message_from(). Empty when nothing chose one.
+	 *
+	 * @var string
+	 */
+	protected $message_from_email = '';
+
+	/**
+	 * See $message_from_email.
+	 *
+	 * @var string
+	 */
+	protected $message_from_name = '';
+
+	/**
+	 * True for providers that can only send as the signed-in mailbox
+	 * (Microsoft 365 rejects any other From with "SendAs denied"; Gmail
+	 * rewrites it). Those keep using Sender Identity / the admin email and
+	 * ignore a From chosen by the sending plugin.
+	 *
+	 * @var bool
+	 */
+	protected $from_bound_to_account = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param array $settings Plugin settings.
@@ -110,6 +136,9 @@ abstract class SendForce_API_Mailer {
 	 * @return string
 	 */
 	protected function get_from_email() {
+		if ( '' !== $this->message_from_email ) {
+			return $this->message_from_email;
+		}
 		return ! empty( $this->settings['from_email'] ) ? $this->settings['from_email'] : get_option( 'admin_email' );
 	}
 
@@ -119,7 +148,106 @@ abstract class SendForce_API_Mailer {
 	 * @return string
 	 */
 	protected function get_from_name() {
+		if ( '' !== $this->message_from_name ) {
+			return $this->message_from_name;
+		}
 		return ! empty( $this->settings['from_name'] ) ? $this->settings['from_name'] : get_option( 'blogname' );
+	}
+
+	/**
+	 * Pick up the From the sending code chose for this email, the way
+	 * WordPress core's wp_mail() does for SMTP sends: a From: header, then
+	 * the wp_mail_from / wp_mail_from_name filters. SendForce's own Sender
+	 * Identity is one of those filters, so when it's set it still wins.
+	 *
+	 * Before 1.1.2 API sends skipped this entirely and always used Sender
+	 * Identity or the admin email, so a From set by WooCommerce or a form
+	 * plugin was silently replaced — and the same email got a different From
+	 * depending on whether its route used an SMTP or an API connection.
+	 *
+	 * When nothing chose a From (no header, and no filter changed core's
+	 * wordpress@ default) the previous fallback is kept, so emails that never
+	 * had a From keep the address they were sent from before.
+	 *
+	 * Call once per email, before send(). No-op for mailbox-bound providers.
+	 *
+	 * @param string|array $headers wp_mail headers.
+	 */
+	public function apply_message_from( $headers ) {
+		$this->message_from_email = '';
+		$this->message_from_name  = '';
+		if ( $this->from_bound_to_account ) {
+			return;
+		}
+
+		list( $header_email, $header_name ) = self::parse_from_header( $headers );
+		$core_default_email                = self::core_default_from_email();
+
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+		$email = (string) apply_filters( 'wp_mail_from', '' !== $header_email ? $header_email : $core_default_email );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+		$name = (string) apply_filters( 'wp_mail_from_name', '' !== $header_name ? $header_name : 'WordPress' );
+
+		// Chosen = set in a header, or a filter replaced core's default.
+		// Anything that isn't a valid address falls back as before.
+		if ( ( '' !== $header_email || $email !== $core_default_email ) && is_email( $email ) ) {
+			$this->message_from_email = $email;
+		}
+		if ( '' !== $header_name || 'WordPress' !== $name ) {
+			$this->message_from_name = trim( str_replace( array( "\r", "\n", "\0" ), '', wp_strip_all_tags( $name ) ) );
+		}
+	}
+
+	/**
+	 * Read the From: header the same way core's wp_mail() does.
+	 *
+	 * @param string|array $headers wp_mail headers.
+	 * @return array [ email, name ] — empty strings when absent.
+	 */
+	protected static function parse_from_header( $headers ) {
+		if ( empty( $headers ) ) {
+			return array( '', '' );
+		}
+		if ( ! is_array( $headers ) ) {
+			$headers = explode( "\n", str_replace( "\r\n", "\n", (string) $headers ) );
+		}
+		$email = '';
+		$name  = '';
+		foreach ( $headers as $header ) {
+			if ( false === strpos( (string) $header, ':' ) ) {
+				continue;
+			}
+			list( $field, $content ) = explode( ':', (string) $header, 2 );
+			if ( 'from' !== strtolower( trim( $field ) ) ) {
+				continue;
+			}
+			$content     = trim( $content );
+			$bracket_pos = strpos( $content, '<' );
+			if ( false !== $bracket_pos ) {
+				if ( $bracket_pos > 0 ) {
+					$name = trim( str_replace( '"', '', substr( $content, 0, $bracket_pos ) ) );
+				}
+				$email = trim( str_replace( '>', '', substr( $content, $bracket_pos + 1 ) ) );
+			} elseif ( '' !== $content ) {
+				$email = $content;
+			}
+		}
+		return array( $email, $name );
+	}
+
+	/**
+	 * Core's default From when nothing sets one: wordpress@ + the site's host
+	 * without "www.". Must match core so a wp_mail_from filter that compares
+	 * against it behaves the same here as in an SMTP send.
+	 *
+	 * @return string
+	 */
+	protected static function core_default_from_email() {
+		$host = (string) wp_parse_url( network_home_url(), PHP_URL_HOST );
+		if ( 0 === strpos( $host, 'www.' ) ) {
+			$host = substr( $host, 4 );
+		}
+		return 'wordpress@' . $host;
 	}
 
 	/**

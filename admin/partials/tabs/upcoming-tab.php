@@ -119,8 +119,8 @@ $sendforce_roadmap = array(
 
 	// ---- Researching (parking lot) ----
 	array(
-		'title'  => __( 'WordPress Multisite support', 'sendforce-mail-relay' ),
-		'blurb'  => __( 'Centralized network admin settings + subsite log management for agencies running multi-tenant networks.', 'sendforce-mail-relay' ),
+		'title'  => __( 'Network-wide settings for Multisite', 'sendforce-mail-relay' ),
+		'blurb'  => __( 'Multisite networks are supported since 1.1.2, with each site configured on its own. Next: one shared connection set from Network Admin, plus network-wide log management for agencies running many sites.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-networking',
 		'status' => 'research',
 	),

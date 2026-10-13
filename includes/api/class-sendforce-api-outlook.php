@@ -18,6 +18,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 class SendForce_API_Outlook extends SendForce_API_Mailer {
 
 	/**
+	 * This mailbox can only send as itself, so a From chosen by the sending
+	 * plugin is not applied (see SendForce_API_Mailer::apply_message_from).
+	 *
+	 * @var bool
+	 */
+	protected $from_bound_to_account = true;
+
+	/**
 	 * Get the provider display name.
 	 *
 	 * @return string
