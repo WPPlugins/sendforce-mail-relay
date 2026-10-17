@@ -56,7 +56,9 @@ class SendForce_API_Gmail extends SendForce_API_Mailer {
 				'provider'  => $this->get_name(),
 				'url'       => '(not attempted)',
 				'resp_code' => 0,
-				'resp_body' => 'PRECHECK: client_id length=' . strlen( $client_id ) . ', client_secret length=' . strlen( $client_secret ) . ', refresh_token length=' . strlen( $refresh_token ) . '. Save the connection with Client ID + Client Secret, then click "Connect with provider" to acquire the refresh token before sending.',
+				'resp_body' => empty( $refresh_token ) && ! empty( $client_id ) && ! empty( $client_secret )
+					? __( 'This connection is not signed in yet. Open it in Settings and click "Connect with provider".', 'sendforce-mail-relay' )
+					: __( 'The Client ID or Client Secret is missing. Enter both in Settings, save the connection, then click "Connect with provider".', 'sendforce-mail-relay' ),
 				'timestamp' => current_time( 'mysql' ),
 			);
 			return false;
@@ -144,7 +146,8 @@ class SendForce_API_Gmail extends SendForce_API_Mailer {
 				'provider'  => $this->get_name(),
 				'url'       => $url,
 				'resp_code' => 0,
-				'resp_body' => 'Token endpoint network error: ' . $response->get_error_message(),
+				/* translators: %s: network error message */
+				'resp_body' => sprintf( __( 'Could not reach the sign-in server: %s', 'sendforce-mail-relay' ), $response->get_error_message() ),
 				'timestamp' => current_time( 'mysql' ),
 			);
 			return false;

@@ -125,7 +125,7 @@ $sendforce_total_routes  = count( $sendforce_routes );
 					} else {
 						foreach ( $sendforce_connections as $sendforce_c ) {
 							if ( ( $sendforce_c['id'] ?? '' ) === $sendforce_rr_id ) {
-								$sendforce_rr_label = $sendforce_c['label'] ?? $sendforce_c['provider'] ?? '(unnamed)';
+								$sendforce_rr_label = $sendforce_c['label'] ?? $sendforce_c['provider'] ?? __( '(unnamed)', 'sendforce-mail-relay' );
 								break;
 							}
 						}
@@ -145,7 +145,7 @@ $sendforce_total_routes  = count( $sendforce_routes );
 			} elseif ( '' !== $sendforce_action_id ) {
 				foreach ( $sendforce_connections as $sendforce_c ) {
 					if ( ( $sendforce_c['id'] ?? '' ) === $sendforce_action_id ) {
-						$sendforce_action_label = $sendforce_c['label'] ?? $sendforce_c['provider'] ?? '(unnamed)';
+						$sendforce_action_label = $sendforce_c['label'] ?? $sendforce_c['provider'] ?? __( '(unnamed)', 'sendforce-mail-relay' );
 						break;
 					}
 				}
@@ -209,7 +209,7 @@ $sendforce_total_routes  = count( $sendforce_routes );
 							<select class="sendforce-select sendforce-select-full sendforce-route-action-input">
 								<?php foreach ( $sendforce_connections as $sendforce_c ) : ?>
 									<option value="<?php echo esc_attr( $sendforce_c['id'] ?? '' ); ?>" <?php selected( $sendforce_action_id, $sendforce_c['id'] ?? '' ); ?>>
-										<?php echo esc_html( $sendforce_c['label'] ?? $sendforce_c['provider'] ?? '(unnamed)' ); ?>
+										<?php echo esc_html( $sendforce_c['label'] ?? $sendforce_c['provider'] ?? __( '(unnamed)', 'sendforce-mail-relay' ) ); ?>
 									</option>
 								<?php endforeach; ?>
 							</select>
@@ -259,7 +259,7 @@ $sendforce_total_routes  = count( $sendforce_routes );
 			</div>
 			<div class="sendforce-field">
 				<label class="sendforce-label"><?php esc_html_e( 'Subject', 'sendforce-mail-relay' ); ?></label>
-				<input type="text" id="sendforce-test-route-subject" class="sendforce-input" placeholder="Your order is on the way" />
+				<input type="text" id="sendforce-test-route-subject" class="sendforce-input" placeholder="<?php esc_attr_e( 'Your order is on the way', 'sendforce-mail-relay' ); ?>" />
 			</div>
 			<div class="sendforce-field">
 				<label class="sendforce-label"><?php esc_html_e( 'Source plugin (simulated)', 'sendforce-mail-relay' ); ?></label>
@@ -284,7 +284,7 @@ $sendforce_js_conns = array();
 foreach ( $sendforce_connections as $sendforce_c ) {
 	$sendforce_js_conns[] = array(
 		'id'    => $sendforce_c['id'] ?? '',
-		'label' => $sendforce_c['label'] ?? $sendforce_c['provider'] ?? '(unnamed)',
+		'label' => $sendforce_c['label'] ?? $sendforce_c['provider'] ?? __( '(unnamed)', 'sendforce-mail-relay' ),
 	);
 }
 
@@ -322,6 +322,7 @@ wp_add_inline_script(
 			'run_test'              => __( 'Run Test', 'sendforce-mail-relay' ),
 			'discard'               => __( 'Discard', 'sendforce-mail-relay' ),
 			'new_rule'              => __( 'New rule', 'sendforce-mail-relay' ),
+			'unnamed_rule'          => __( '(unnamed rule)', 'sendforce-mail-relay' ),
 			'del_rule_title'        => __( 'Delete routing rule?', 'sendforce-mail-relay' ),
 			'del_rule_msg'          => __( 'This rule will be removed permanently. Emails matching its conditions will fall back to your Primary connection.', 'sendforce-mail-relay' ),
 			'del_rule_confirm'      => __( 'Delete rule', 'sendforce-mail-relay' ),

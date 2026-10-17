@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.1
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -71,8 +71,9 @@ https://youtu.be/dUv4HolX5dk
 * **Failure alerts** — push delivery failures to Telegram, Slack, Discord, Microsoft Teams, Google Chat, Pushover, or any custom webhook.
 * **Sender Identity override** — force every email to use a custom From name and From address site-wide.
 * **Conflict detection** — warns you if another SMTP plugin (WP Mail SMTP, FluentSMTP, Easy WP SMTP, Post SMTP, etc.) is active so you can deactivate it before things break.
+* **Import from WP Mail SMTP and FluentSMTP** — switch in one click: connections, credentials, sender identity, fallback and FluentSMTP's per-sender routing come across, with a preview first and nothing in SendForce overwritten.
 * **Encrypted credential storage** — SMTP passwords and API keys are encrypted at rest using AES-256-CBC with a dedicated per-site key, so they survive security-key/salt regeneration.
-* **WP-CLI commands** — `wp sendforce test`, `wp sendforce queue process`, `wp sendforce log list`, `wp sendforce sysinfo`.
+* **WP-CLI commands** — send test emails, process and inspect the queue, view or clean up the email log, and export system info from the command line. See the FAQ for the full list.
 * **Developer hooks** — `sendforce_before_send`, `sendforce_after_send`, `sendforce_log_entry`, `sendforce_api_request`, `sendforce_api_response` for extending the plugin without forking.
 * **`WP_DEBUG_LOG` integration** — optional mirroring of SMTP and API debug output to `debug.log`.
 * **Automatic log cleanup** — configurable retention period (default 30 days).
@@ -128,9 +129,32 @@ All plugin data (database tables, settings, and scheduled events) is completely 
 
 If you set a From email in Settings → Sender Identity, every email uses it, on every connection and every Smart Routing rule. If you leave it empty, each email keeps the From address the sending plugin chose (for example WooCommerce's store address); emails that don't set one use your site's admin email. Smart Routing never changes the From — it only picks which connection sends. Gmail and Microsoft 365 API connections always send as the connected account. Your email provider must accept the From you use: most only allow addresses on domains you've verified with them.
 
+= Can I import my settings from WP Mail SMTP or FluentSMTP? =
+
+Yes. While the other plugin is still active, click **Import settings** — in the notice SendForce shows, or any time under **SendForce → Settings → Import from another plugin** (still there after you dismiss the notice). There is also a WP-CLI command, `wp sendforce import run <source>`, which is handy for staging sites and bulk work. On Multisite you import per site, and if WP Mail SMTP is set to one network-wide configuration, only a network administrator can import it. It previews exactly what will come across, then adds the connections (credentials re-encrypted with SendForce's own key), sender identity and fallback; FluentSMTP's per-sender routing becomes Smart Routing rules. Nothing already in SendForce is overwritten, and importing twice doesn't create duplicates. Gmail and Microsoft 365 API connections need one extra step: click Connect in SendForce to sign in again (Gmail or Outlook over SMTP with an app password imports as-is). Credentials you keep in wp-config.php are not copied into the database — you'll be asked to enter them. Send a test email from SendForce, then deactivate the other plugin.
+
+= Does it support WP-CLI? =
+
+Yes. All commands live under `wp sendforce`:
+
+* `wp sendforce test you@example.com` — send a test email (optional `--subject=` and `--message=`)
+* `wp sendforce queue process` — process the email queue now
+* `wp sendforce queue stats` — show queue counts by status
+* `wp sendforce queue clear --status=failed` — clear queued emails (asks for confirmation)
+* `wp sendforce log list --limit=50` — list recent log entries
+* `wp sendforce log tail --status=failed` — show the latest failures
+* `wp sendforce log count` — count log entries
+* `wp sendforce log delete --before=2026-01-01` — delete old log entries (asks for confirmation)
+* `wp sendforce import list` — show which SMTP plugins can be imported from
+* `wp sendforce import preview wp-mail-smtp` — show what would be imported, without changing anything
+* `wp sendforce import run fluent-smtp` — import it (asks for confirmation; add `--yes` to skip)
+* `wp sendforce sysinfo` — print system info for support tickets
+
+On Multisite, add `--url=` to choose the site. Running `wp sendforce queue process` from a server cron job every minute is a reliable way to process the queue without depending on site visits.
+
 = Does it work on WordPress Multisite? =
 
-Yes. Network Activate the plugin and each site sets itself up on its first visit, including sites created later. Every site is configured separately, with its own connections, sender identity, logs, queue and routing rules; there is no shared network-wide connection yet. When you delete a site, its SendForce data is removed with it. If you use a real server cron instead of WP-Cron, make sure it runs cron for every site, not just the main site, so each site's queue and log cleanup run on time.
+Yes. Network Activate the plugin and each site sets itself up on its first visit, including sites created later. Every site is configured separately, with its own connections, sender identity, logs, queue and routing rules; there is no shared network-wide connection yet. When you delete a site, its SendForce data is removed with it. Importing from another SMTP plugin also works per site; if WP Mail SMTP is configured network-wide, only a network administrator can import those settings, since they belong to the whole network. If you use a real server cron instead of WP-Cron, make sure it runs cron for every site, not just the main site, so each site's queue and log cleanup run on time.
 
 = Does this plugin track me or phone home? =
 
@@ -345,12 +369,19 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.1.3 =
+* New: `wp sendforce import list|preview|run <source>` imports from the command line, with the same preview and confirmation as the admin UI.
+* New: Import from WP Mail SMTP and FluentSMTP, including on Multisite. While either plugin is active, an "Import settings" button (in the conflict notice, and on the Settings tab) previews what will come across, then adds its connections, credentials, sender identity and fallback to SendForce; FluentSMTP per-sender routing becomes Smart Routing rules. Existing SendForce settings are never overwritten and re-importing doesn't create duplicates.
+* Changed: More of the plugin is translatable — WP-CLI messages, Gmail and Microsoft 365 sign-in errors, and a few remaining admin labels now go through WordPress translation.
+* Changed: The WordPress admin sidebar label is now "SendForce" (was "SF Mail Relay").
+
 = 1.1.2 =
 * New: WordPress Multisite support. After Network Activate, every site sets itself up on its first visit, including sites created later. Previously only the main site was set up, so other sites' emails were not logged or queued.
 * New: Deleting a site from a network now removes its SendForce data, and uninstalling the plugin cleans up every site.
 * Fixed: On updates, setup now completes on the first request of any kind, not only when an admin opens the dashboard.
 * Fixed: Uninstalling now also removes the queue's per-minute pacing counters.
 * Fixed: With an API connection (SendGrid, Amazon SES, Mailgun and others) and no Sender Identity set, the From address chosen by the sending plugin — such as WooCommerce's store address — was replaced with the site's admin email. API connections now keep it, the same as SMTP connections, including on Smart Routing rules. Gmail and Microsoft 365 API connections are unchanged, as they always send as the connected account.
+* Docs: Added a WP-CLI FAQ listing every `wp sendforce` command.
 
 = 1.1.1 =
 * Docs: Added a video overview to the plugin description.
@@ -524,6 +555,9 @@ For the **complete** release history with full detail on every change, see [CHAN
 * Initial release. SMTP with 18 provider presets. HTTP API for 12 providers (SendGrid, Mailgun, SES, Brevo, SparkPost, Postmark, Elastic Email, SMTP2GO, Pepipost, SMTP.com, SocketLabs, Moosend). From name/email override. Email logging with search/filter. Email queue with exponential backoff retry. Email Test page with live SMTP debug. AES-256-CBC encrypted credential storage. Auto log cleanup. Modern admin dashboard with 7-day send chart.
 
 == Upgrade Notice ==
+
+= 1.1.3 =
+Adds one-click import from WP Mail SMTP and FluentSMTP. Your existing SendForce settings are not changed.
 
 = 1.1.2 =
 Adds full WordPress Multisite support, and API connections now keep the From address set by plugins like WooCommerce. If your provider only accepts specific verified addresses, set one in Settings → Sender Identity before updating.

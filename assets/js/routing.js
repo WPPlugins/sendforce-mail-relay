@@ -264,7 +264,7 @@
 		} );
 		var $title = $card.find( '.sendforce-route-card-title' );
 		var isNew = parseInt( $card.attr( 'data-route-id' ), 10 ) === 0;
-		$title.text( label || ( isNew ? 'New rule' : '(unnamed rule)' ) );
+		$title.text( label || ( isNew ? rT( 'new_rule', 'New rule' ) : rT( 'unnamed_rule', '(unnamed rule)' ) ) );
 		var $pill = $card.find( '.sendforce-route-card-target' );
 		if ( connLabel ) {
 			if ( ! $pill.length ) {

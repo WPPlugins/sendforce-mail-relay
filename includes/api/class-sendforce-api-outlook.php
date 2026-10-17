@@ -56,7 +56,7 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 				'provider'  => $this->get_name(),
 				'url'       => '(not attempted)',
 				'resp_code' => 0,
-				'resp_body' => 'MARKER_v1024_PRECHECK: client_id="' . substr( $client_id, 0, 8 ) . '..." client_secret length=' . strlen( $client_secret ) . '. Save the connection with both Application (Client) ID and Client Secret before sending.',
+				'resp_body' => __( 'The Application (Client) ID or Client Secret is missing. Enter both in Settings and save the connection.', 'sendforce-mail-relay' ),
 				'timestamp' => current_time( 'mysql' ),
 			);
 			return false;
@@ -78,7 +78,7 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 				'provider'  => $this->get_name(),
 				'url'       => '(token endpoint)',
 				'resp_code' => 0,
-				'resp_body' => 'No refresh_token stored and no tenant_id configured — cannot acquire an access token. Click "Connect with provider" to authorise the connection, or enter a Tenant ID for the app-only / client_credentials flow.',
+				'resp_body' => __( 'This connection is not signed in yet. Open it in Settings and click "Connect with provider", or enter a Tenant ID to use app-only access.', 'sendforce-mail-relay' ),
 				'timestamp' => current_time( 'mysql' ),
 			);
 			return false;
@@ -213,7 +213,8 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 				'provider'  => $this->get_name(),
 				'url'       => $url,
 				'resp_code' => 0,
-				'resp_body' => 'Token endpoint network error: ' . $response->get_error_message(),
+				/* translators: %s: network error message */
+				'resp_body' => sprintf( __( 'Could not reach the sign-in server: %s', 'sendforce-mail-relay' ), $response->get_error_message() ),
 				'timestamp' => current_time( 'mysql' ),
 			);
 			return false;
@@ -269,7 +270,8 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 				'provider'  => $this->get_name(),
 				'url'       => $url,
 				'resp_code' => 0,
-				'resp_body' => 'Token endpoint network error: ' . $response->get_error_message(),
+				/* translators: %s: network error message */
+				'resp_body' => sprintf( __( 'Could not reach the sign-in server: %s', 'sendforce-mail-relay' ), $response->get_error_message() ),
 				'timestamp' => current_time( 'mysql' ),
 			);
 			return false;

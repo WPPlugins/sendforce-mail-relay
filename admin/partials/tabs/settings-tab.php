@@ -504,6 +504,39 @@ $sendforce_connections = array_values(
 			</div>
 		</div><!-- /.sendforce-sender-card -->
 
+		<?php
+		// Always reachable here, even after the conflict notice is dismissed.
+		// Behaviour (preview → import) comes from assets/js/conflict-notice.js.
+		$sendforce_import_sources = SendForce_Importer::available_sources();
+		if ( ! empty( $sendforce_import_sources ) ) :
+		?>
+		<div class="sendforce-card sendforce-import-card" id="sendforce-import-card">
+			<div class="sendforce-card-header">
+				<div>
+					<h2><?php esc_html_e( 'Import from another plugin', 'sendforce-mail-relay' ); ?></h2>
+					<p class="sendforce-text-muted" style="font-size:13px;margin:4px 0 0;">
+						<?php esc_html_e( 'Copy connections and sender settings from an SMTP plugin that is active on this site. You see a preview first, and nothing already in SendForce is replaced.', 'sendforce-mail-relay' ); ?>
+					</p>
+				</div>
+			</div>
+			<div class="sendforce-card-body">
+				<ul class="sendforce-conflict-list">
+					<?php foreach ( $sendforce_import_sources as $sendforce_import_slug => $sendforce_import_name ) : ?>
+					<li>
+						<strong><?php echo esc_html( $sendforce_import_name ); ?></strong>
+						<span class="sendforce-conflict-actions">
+							<button type="button" class="sendforce-conflict-import" data-source="<?php echo esc_attr( $sendforce_import_slug ); ?>">
+								<?php esc_html_e( 'Import settings', 'sendforce-mail-relay' ); ?>
+							</button>
+						</span>
+						<div class="sendforce-import-panel" data-source="<?php echo esc_attr( $sendforce_import_slug ); ?>" aria-live="polite" hidden></div>
+					</li>
+					<?php endforeach; ?>
+				</ul>
+			</div>
+		</div><!-- /#sendforce-import-card -->
+		<?php endif; ?>
+
 	</div><!-- /.sendforce-settings-main -->
 
 	<!-- Right column: General Settings (options.php form) -->

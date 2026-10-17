@@ -70,6 +70,8 @@ class SendForce_Admin {
 		// `settings_errors()` calls we make ourselves still render.
 		add_action( 'in_admin_header', array( $this, 'maybe_suppress_other_notices' ), 1000 );
 		add_action( 'wp_ajax_sendforce_dismiss_conflict', array( $this, 'ajax_dismiss_conflict' ) );
+		add_action( 'wp_ajax_sendforce_import_preview', array( $this, 'ajax_import_preview' ) );
+		add_action( 'wp_ajax_sendforce_import_run', array( $this, 'ajax_import_run' ) );
 
 		// AJAX handlers.
 		add_action( 'wp_ajax_sendforce_send_test_email', array( $this, 'ajax_send_test_email' ) );
@@ -153,10 +155,17 @@ class SendForce_Admin {
 	/**
 	 * Enqueue the conflict-notice CSS + JS during admin_enqueue_scripts so
 	 * the styles land in <head> rather than being printed too late from the
-	 * admin_notices hook. Only loads when the notice will actually render.
+	 * admin_notices hook. Only loads when the notice will actually render, or
+	 * on the Settings tab when its "Import from another plugin" card does.
+	 *
+	 * @param string $hook The current admin page hook.
 	 */
-	public function enqueue_conflict_notice_assets() {
-		if ( empty( $this->get_active_conflicts() ) ) {
+	public function enqueue_conflict_notice_assets( $hook = '' ) {
+		$import_card = 'toplevel_page_sendforce-mail-relay' === $hook
+			&& 'settings' === $this->get_current_tab()
+			&& current_user_can( 'manage_options' )
+			&& ! empty( SendForce_Importer::available_sources() );
+		if ( ! $import_card && empty( $this->get_active_conflicts() ) ) {
 			return;
 		}
 		wp_enqueue_style(
@@ -175,7 +184,34 @@ class SendForce_Admin {
 		wp_localize_script(
 			'sendforce-conflict-notice',
 			'sendForceConflict',
-			array( 'ajaxUrl' => admin_url( 'admin-ajax.php' ) )
+			array(
+				'ajaxUrl'     => admin_url( 'admin-ajax.php' ),
+				'importNonce' => wp_create_nonce( 'sendforce_import' ),
+				'strings'     => array(
+					'checking'     => __( 'Checking settings…', 'sendforce-mail-relay' ),
+					'importing'    => __( 'Importing…', 'sendforce-mail-relay' ),
+					'intro'        => __( 'This will be added to SendForce. Nothing in SendForce is replaced, and passwords are re-encrypted with SendForce\'s own key.', 'sendforce-mail-relay' ),
+					'confirm'      => __( 'Import', 'sendforce-mail-relay' ),
+					'cancel'       => __( 'Cancel', 'sendforce-mail-relay' ),
+					'nothingToDo'  => __( 'Everything here has already been imported.', 'sendforce-mail-relay' ),
+					'role_primary' => __( 'Primary', 'sendforce-mail-relay' ),
+					'role_fallback' => __( 'Fallback', 'sendforce-mail-relay' ),
+					'status_already' => __( 'Already imported', 'sendforce-mail-relay' ),
+					'status_unsupported' => __( 'Can\'t be imported', 'sendforce-mail-relay' ),
+					/* translators: %s: sender email address */
+					'sender'       => __( 'Sender identity: %s', 'sendforce-mail-relay' ),
+					/* translators: %d: number of connections */
+					'done'         => __( 'Imported %d connection(s).', 'sendforce-mail-relay' ),
+					/* translators: %d: number of routing rules */
+					'doneRules'    => __( 'Created %d Smart Routing rule(s) for its per-sender routing.', 'sendforce-mail-relay' ),
+					'routingOff'   => __( 'Smart Routing is switched off, so these rules will not apply until you turn it on in the Routing tab.', 'sendforce-mail-relay' ),
+					/* translators: %s: comma-separated connection names */
+					'doneAction'   => __( 'Needs your attention: %s', 'sendforce-mail-relay' ),
+					'review'       => __( 'Review in Settings', 'sendforce-mail-relay' ),
+					'nextStep'     => __( 'When you\'ve sent a test email from SendForce, deactivate the other plugin so only one of them handles email.', 'sendforce-mail-relay' ),
+					'failed'       => __( 'Import failed. Please try again.', 'sendforce-mail-relay' ),
+				),
+			)
 		);
 	}
 
@@ -265,6 +301,11 @@ class SendForce_Admin {
 						<li>
 							<strong><?php echo esc_html( $info['name'] ); ?></strong>
 							<span class="sendforce-conflict-actions">
+								<?php if ( isset( SendForce_Importer::SOURCES[ $slug ] ) ) : ?>
+									<button type="button" class="sendforce-conflict-import" data-source="<?php echo esc_attr( $slug ); ?>">
+										<?php esc_html_e( 'Import settings', 'sendforce-mail-relay' ); ?>
+									</button>
+								<?php endif; ?>
 								<a href="<?php echo esc_url( $info['deactivate_url'] ); ?>" class="sendforce-conflict-deactivate">
 									<?php esc_html_e( 'Deactivate', 'sendforce-mail-relay' ); ?>
 								</a>
@@ -278,6 +319,9 @@ class SendForce_Admin {
 									</svg>
 								</button>
 							</span>
+							<?php if ( isset( SendForce_Importer::SOURCES[ $slug ] ) ) : ?>
+								<div class="sendforce-import-panel" data-source="<?php echo esc_attr( $slug ); ?>" aria-live="polite" hidden></div>
+							<?php endif; ?>
 						</li>
 						<?php endforeach; ?>
 					</ul>
@@ -293,6 +337,39 @@ class SendForce_Admin {
 		<?php
 		// Assets for this notice are enqueued separately via the
 		// admin_enqueue_scripts hook (see enqueue_conflict_notice_assets).
+	}
+
+	/**
+	 * AJAX: what importing a source plugin's settings would do (no secrets).
+	 */
+	public function ajax_import_preview() {
+		check_ajax_referer( 'sendforce_import', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+		$source  = sanitize_key( wp_unslash( $_POST['source'] ?? '' ) );
+		$preview = SendForce_Importer::preview( $source );
+		if ( is_wp_error( $preview ) ) {
+			wp_send_json_error( $preview->get_error_message() );
+		}
+		wp_send_json_success( $preview );
+	}
+
+	/**
+	 * AJAX: import a source plugin's connections and sender settings.
+	 */
+	public function ajax_import_run() {
+		check_ajax_referer( 'sendforce_import', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( __( 'Unauthorized.', 'sendforce-mail-relay' ) );
+		}
+		$source = sanitize_key( wp_unslash( $_POST['source'] ?? '' ) );
+		$result = SendForce_Importer::import( $source );
+		if ( is_wp_error( $result ) ) {
+			wp_send_json_error( $result->get_error_message() );
+		}
+		$result['settings_url'] = admin_url( 'admin.php?page=sendforce-mail-relay&tab=settings' );
+		wp_send_json_success( $result );
 	}
 
 	/**
@@ -497,7 +574,7 @@ class SendForce_Admin {
 	public function add_admin_menu() {
 		add_menu_page(
 			__( 'SendForce Mail Relay', 'sendforce-mail-relay' ),
-			__( 'SF Mail Relay', 'sendforce-mail-relay' ),
+			__( 'SendForce', 'sendforce-mail-relay' ),
 			'manage_options',
 			'sendforce-mail-relay',
 			array( $this, 'render_dashboard' ),
@@ -530,7 +607,7 @@ class SendForce_Admin {
 		}
 
 		// Rename the auto-added first submenu (which mirrors the parent slug)
-		// from "SF Mail Relay" to "Dashboard" so the flyout reads cleanly.
+		// from "SendForce" to "Dashboard" so the flyout reads cleanly.
 		// (Handled by registering 'dashboard' first above; WordPress overrides
 		// the auto-entry when the slug matches the parent.)
 	}
@@ -1932,6 +2009,12 @@ class SendForce_Admin {
 					$data['password']    = ! empty( $new_password ) ? SendForce_Mailer::encrypt_password( $new_password ) : ( $conn['password'] ?? '' );
 					$data['api_key']     = ! empty( $new_api_key ) ? SendForce_Mailer::encrypt_password( $new_api_key ) : ( $conn['api_key'] ?? '' );
 					$data['oauth_email'] = $conn['oauth_email'] ?? '';
+					// Keep the importer's marker so a later "Import" doesn't
+					// add this connection a second time after it was edited.
+					if ( ! empty( $conn['import_key'] ) ) {
+						$data['import_key']    = $conn['import_key'];
+						$data['imported_from'] = $conn['imported_from'] ?? '';
+					}
 					$conn                = $data;
 					$found               = true;
 					break;

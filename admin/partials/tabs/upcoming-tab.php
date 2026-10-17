@@ -85,8 +85,8 @@ $sendforce_roadmap = array(
 
 	// ---- Migration + sending caps + SMS ----
 	array(
-		'title'  => __( 'Migration importer', 'sendforce-mail-relay' ),
-		'blurb'  => __( 'One-click import of connections and settings from WP Mail SMTP and FluentSMTP. Switch without rebuilding your configuration.', 'sendforce-mail-relay' ),
+		'title'  => __( 'More plugins to import from', 'sendforce-mail-relay' ),
+		'blurb'  => __( 'Importing from WP Mail SMTP and FluentSMTP shipped in 1.1.3. Next: Post SMTP and Easy WP SMTP.', 'sendforce-mail-relay' ),
 		'icon'   => 'dashicons-migrate',
 		'status' => 'planned',
 	),
