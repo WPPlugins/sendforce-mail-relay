@@ -35,6 +35,20 @@ class SendForce_Importer {
 	const SOURCES = array(
 		'wp-mail-smtp' => 'WP Mail SMTP',
 		'fluent-smtp'  => 'FluentSMTP',
+		'easy-wp-smtp' => 'Easy WP SMTP',
+	);
+
+	/**
+	 * Sources that store settings the way WP Mail SMTP does: an Options object
+	 * with get( $group, $key ) / is_const_defined(), one active mailer, the SMTP
+	 * password encrypted and decrypted on read, and an optional network-wide
+	 * mode on Multisite. Maps the source slug to its class namespace.
+	 *
+	 * @var array<string,string>
+	 */
+	const OPTIONS_API_SOURCES = array(
+		'wp-mail-smtp' => '\WPMailSMTP\\',
+		'easy-wp-smtp' => '\EasyWPSMTP\\',
 	);
 
 	/**
@@ -53,8 +67,8 @@ class SendForce_Importer {
 	 * @return bool
 	 */
 	public static function is_available( $source ) {
-		if ( 'wp-mail-smtp' === $source ) {
-			return class_exists( '\WPMailSMTP\Options' );
+		if ( isset( self::OPTIONS_API_SOURCES[ $source ] ) ) {
+			return class_exists( self::OPTIONS_API_SOURCES[ $source ] . 'Options' );
 		}
 		if ( 'fluent-smtp' === $source ) {
 			return function_exists( 'fluentMailGetSettings' );
@@ -270,21 +284,28 @@ class SendForce_Importer {
 			);
 		}
 
-		if ( 'wp-mail-smtp' === $source && self::wpms_network_wide() ) {
-			// WP Mail SMTP's network-wide settings live on the main site, with
-			// secrets encrypted by the main site's key, and are hidden from site
-			// admins. Read them there, and only for a network administrator.
+		if ( self::network_wide( $source ) ) {
+			// These plugins can keep one configuration for the whole network. It
+			// lives on the main site, with secrets encrypted by the main site's
+			// key, and is hidden from site admins. Read it there, and only for a
+			// network administrator.
 			if ( ! self::can_read_network_settings() ) {
 				return new WP_Error(
 					'sendforce_import_network',
-					__( 'WP Mail SMTP is configured network-wide on this network. Only a network administrator can import its settings.', 'sendforce-mail-relay' )
+					sprintf(
+						/* translators: %s: plugin name */
+						__( '%s is configured network-wide on this network. Only a network administrator can import its settings.', 'sendforce-mail-relay' ),
+						self::SOURCES[ $source ]
+					)
 				);
 			}
 			switch_to_blog( get_main_site_id() );
-			$plan = self::plan_wp_mail_smtp();
+			$plan = self::plan_options_api( $source );
 			restore_current_blog();
+		} elseif ( isset( self::OPTIONS_API_SOURCES[ $source ] ) ) {
+			$plan = self::plan_options_api( $source );
 		} else {
-			$plan = 'wp-mail-smtp' === $source ? self::plan_wp_mail_smtp() : self::plan_fluent_smtp();
+			$plan = self::plan_fluent_smtp();
 		}
 		$plan['source']       = $source;
 		$plan['source_label'] = self::SOURCES[ $source ];
@@ -323,26 +344,37 @@ class SendForce_Importer {
 	}
 
 	/**
-	 * Whether WP Mail SMTP uses one network-wide configuration (Multisite).
+	 * Whether a source uses one network-wide configuration (Multisite).
 	 *
+	 * @param string $source Source slug.
 	 * @return bool
 	 */
-	private static function wpms_network_wide() {
-		return is_multisite()
-			&& is_callable( array( '\WPMailSMTP\WP', 'use_global_plugin_settings' ) )
-			&& \WPMailSMTP\WP::use_global_plugin_settings();
+	private static function network_wide( $source ) {
+		if ( ! is_multisite() || ! isset( self::OPTIONS_API_SOURCES[ $source ] ) ) {
+			return false;
+		}
+		$wp = self::OPTIONS_API_SOURCES[ $source ] . 'WP';
+		return is_callable( array( $wp, 'use_global_plugin_settings' ) )
+			&& call_user_func( array( $wp, 'use_global_plugin_settings' ) );
 	}
 
 	/**
-	 * WP Mail SMTP has one active mailer. Read through its Options class, which
-	 * applies wp-config.php constants and decrypts the SMTP password.
+	 * WP Mail SMTP and Easy WP SMTP share a settings design: one active mailer,
+	 * read through an Options class that applies wp-config.php constants and
+	 * decrypts the SMTP password. Easy WP SMTP is the same code lineage, so the
+	 * group and key names match; where they differ (Easy WP SMTP's Gmail
+	 * One-Click Setup, WP Mail SMTP's Pepipost) the extra keys are simply absent
+	 * on the other plugin and read back empty.
 	 *
+	 * @param string $source Source slug (must be in OPTIONS_API_SOURCES).
 	 * @return array
 	 */
-	private static function plan_wp_mail_smtp() {
-		$o      = new \WPMailSMTP\Options();
+	private static function plan_options_api( $source ) {
+		$class  = self::OPTIONS_API_SOURCES[ $source ] . 'Options';
+		$o      = new $class();
 		$mailer = (string) $o->get( 'mail', 'mailer' );
-		$label  = self::SOURCES['wp-mail-smtp'];
+		$label  = self::SOURCES[ $source ];
+		$prefix = 'wp-mail-smtp' === $source ? 'wpms' : 'ewp';
 		$notes  = array();
 
 		// A credential set as a wp-config.php constant is not copied into the
@@ -385,6 +417,11 @@ class SendForce_Importer {
 		} elseif ( isset( $api[ $mailer ] ) ) {
 			$conn            = self::conn( $api[ $mailer ][0], 'api' );
 			$conn['api_key'] = $secret( $mailer, $api[ $mailer ][1] );
+			if ( 'sparkpost' === $mailer && 'eu' === strtolower( (string) $o->get( 'sparkpost', 'region' ) ) ) {
+				// SendForce talks to api.sparkpost.com; an EU account lives on
+				// api.eu.sparkpost.com and would reject the key.
+				$notes['region'] = __( 'This SparkPost account is on the EU region, which SendForce does not support yet. The key was copied, but sending through it will fail.', 'sendforce-mail-relay' );
+			}
 			if ( 'postmark' === $mailer ) {
 				$stream = (string) $o->get( 'postmark', 'message_stream' );
 				if ( '' !== $stream && 'outbound' !== $stream ) {
@@ -417,13 +454,18 @@ class SendForce_Importer {
 			$conn                            = self::conn( $mailer, 'api' );
 			$conn[ $mailer . '_client_id' ]  = (string) $o->get( $mailer, 'client_id' );
 			$conn['api_key']                 = $secret( $mailer, 'client_secret' );
+			if ( '' === $conn[ $mailer . '_client_id' ] && $o->get( $mailer, 'one_click_setup_enabled' ) ) {
+				// Easy WP SMTP's One-Click Setup signs in through their own app,
+				// so there are no app credentials on this site to copy.
+				$notes['oneclick'] = __( 'This connection used One-Click Setup, so there are no app credentials stored here to copy. In SendForce, create your own Google or Microsoft app and paste its Client ID and Secret, then click Connect.', 'sendforce-mail-relay' );
+			}
 		}
 
 		$items = array();
 		if ( null === $conn ) {
-			$items[] = self::unsupported( 'wpms:' . $mailer, $mailer, $label );
+			$items[] = self::unsupported( $prefix . ':' . $mailer, $mailer, $label );
 		} elseif ( '' !== $mailer ) {
-			$items[] = self::item( 'wpms:' . $mailer, $conn, 'primary', $label, array_values( $notes ) );
+			$items[] = self::item( $prefix . ':' . $mailer, $conn, 'primary', $label, array_values( $notes ) );
 		}
 
 		return array(
@@ -691,6 +733,22 @@ class SendForce_Importer {
 			'summary'        => '',
 			'route_from'     => array(),
 		);
+	}
+
+	/**
+	 * Whether anything has already been imported from a given source, so the
+	 * UI can offer "Check again" rather than "Import settings" a second time.
+	 *
+	 * @param string $source Source slug.
+	 * @return bool
+	 */
+	public static function already_imported( $source ) {
+		foreach ( (array) get_option( 'sendforce_connections', array() ) as $conn ) {
+			if ( is_array( $conn ) && ! empty( $conn['imported_from'] ) && $source === $conn['imported_from'] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $sendforce_current_tab  = isset( $_GET['tab'] ) ? sanitize_text_field( wp_unslash( $_GET['tab'] ) ) : 'dashboard'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-$sendforce_allowed_tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming', 'changelog' );
+$sendforce_allowed_tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming', 'changelog', 'setup' );
 if ( ! in_array( $sendforce_current_tab, $sendforce_allowed_tabs, true ) ) {
 	$sendforce_current_tab = 'dashboard';
 }
@@ -112,6 +112,9 @@ $sendforce_nav_items = array(
 					break;
 				case 'routing':
 					include SENDFORCE_PLUGIN_DIR . 'admin/partials/tabs/routing-tab.php';
+					break;
+				case 'setup': // Reached from the activation redirect; not in the nav.
+					include SENDFORCE_PLUGIN_DIR . 'admin/partials/tabs/setup-tab.php';
 					break;
 				case 'upcoming':
 				case 'changelog': // Back-compat: old direct URLs still resolve.

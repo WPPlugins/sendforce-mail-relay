@@ -42,3 +42,10 @@
 .sendforce-import-cancel{background:none;border:0;color:#64748B;cursor:pointer;font-size:12px;}
 /* Settings tab "Import from another plugin" card reuses the list markup. */
 .sendforce-import-card .sendforce-conflict-actions{margin-left:auto;}
+/* Already imported: the button stays available for a re-check but stops
+   competing with the actions that still need doing. */
+.sendforce-conflict-import.is-secondary{background:#F8FAFC;border-color:#CBD5E1;color:#475569;font-weight:600;}
+.sendforce-conflict-import.is-secondary:hover{background:#F1F5F9;border-color:#94A3B8;color:#1E293B;}
+.sendforce-ob .sendforce-conflict-import.is-secondary{background:#F8FAFC;border-color:#CBD5E1;color:#475569;}
+.sendforce-ob .sendforce-conflict-import.is-secondary:hover{background:#F1F5F9;border-color:#94A3B8;color:#1E293B;}
+.sendforce-ob-plugin-name .sendforce-import-badge{margin-left:8px;vertical-align:middle;}

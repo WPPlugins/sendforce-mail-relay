@@ -22,7 +22,7 @@ class SendForce_Admin {
 	 *
 	 * @var array
 	 */
-	private $tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming', 'changelog' );
+	private $tabs = array( 'dashboard', 'settings', 'email-log', 'queue', 'email-test', 'alerts', 'routing', 'upcoming', 'changelog', 'setup' );
 
 	/**
 	 * Known conflicting SMTP/mail plugins: [ plugin-file => display-name ]
@@ -55,6 +55,7 @@ class SendForce_Admin {
 	public function init() {
 		add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
 		add_filter( 'submenu_file', array( $this, 'highlight_active_submenu' ), 10, 2 );
+		add_action( 'admin_init', array( $this, 'maybe_retire_setup_screen' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_conflict_notice_assets' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
@@ -106,9 +107,100 @@ class SendForce_Admin {
 	}
 
 	/**
-	 * Compute the list of active conflicting SMTP plugins that have not been
-	 * individually dismissed by the current user. Used by both the notice
-	 * renderer and the asset enqueue, to keep the two in lock-step.
+	 * Cache-busting version for one of the plugin's own asset files.
+	 *
+	 * The plugin version alone is not enough: within a single release the files
+	 * can change (a patched install, a hotfix, development), and browsers would
+	 * keep serving the cached copy because the ?ver= never moved. The file's own
+	 * modification time always moves when the file does.
+	 *
+	 * @param string $relative Path under the plugin directory, e.g. assets/js/admin.js.
+	 * @return string
+	 */
+	private function asset_ver( $relative ) {
+		$path = SENDFORCE_PLUGIN_DIR . $relative;
+		$time = file_exists( $path ) ? filemtime( $path ) : 0;
+		return $time ? (string) $time : SENDFORCE_VERSION;
+	}
+
+	/**
+	 * Retire the Setup screen once a connection exists.
+	 *
+	 * Setup is for getting the first connection in place. After that it has
+	 * nothing left to offer, so opening it — by an old bookmark, the back
+	 * button, or a reactivation — lands on the Dashboard instead.
+	 *
+	 * The one exception is the reload that follows an import started on this
+	 * screen: that import is what created the connection, and its result is
+	 * waiting to be shown, so that render is allowed through.
+	 */
+	public function maybe_retire_setup_screen() {
+		if ( wp_doing_ajax() || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- reading which screen was requested, no state change.
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( 'sendforce-mail-relay' !== $page || 'setup' !== $tab ) {
+			return;
+		}
+		if ( empty( get_option( 'sendforce_connections', array() ) ) ) {
+			return;
+		}
+		// A deliberate return from a step the wizard sent them off to do, e.g.
+		// saving the first connection on the Settings tab. Without this the
+		// wizard would bounce them to the Dashboard the moment they finished
+		// step 1, with step 2 never offered.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- navigation flag, no state change.
+		if ( ! empty( $_GET['resume'] ) ) {
+			return;
+		}
+		if ( get_transient( 'sendforce_import_result_' . get_current_user_id() ) ) {
+			return;
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=sendforce-mail-relay' ) );
+		exit;
+	}
+
+	/**
+	 * Every active SMTP plugin SendForce knows about, whether or not the
+	 * current user has dismissed its conflict warning.
+	 *
+	 * @return array Map of slug => [name, file, importable, deactivate_url].
+	 */
+	public function get_active_smtp_plugins() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return array();
+		}
+
+		$active_plugins = (array) get_option( 'active_plugins', array() );
+		if ( is_multisite() ) {
+			$active_plugins = array_merge( $active_plugins, array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) ) );
+		}
+
+		$found = array();
+		foreach ( $this->conflicting_plugins as $plugin_file => $plugin_name ) {
+			if ( ! in_array( $plugin_file, $active_plugins, true ) ) {
+				continue;
+			}
+			$slug           = explode( '/', $plugin_file )[0];
+			$found[ $slug ] = array(
+				'name'           => $plugin_name,
+				'file'           => $plugin_file,
+				'importable'     => isset( SendForce_Importer::SOURCES[ $slug ] ),
+				'deactivate_url' => wp_nonce_url(
+					admin_url( 'plugins.php?action=deactivate&plugin=' . rawurlencode( $plugin_file ) . '&plugin_status=all' ),
+					'deactivate-plugin_' . $plugin_file
+				),
+			);
+		}
+		return $found;
+	}
+
+	/**
+	 * The subset of active SMTP plugins the current user has not dismissed.
+	 * Used by the conflict notice; the Setup screen lists them all.
 	 *
 	 * @return array Map of slug => [name, file, deactivate_url].
 	 */
@@ -124,28 +216,12 @@ class SendForce_Admin {
 			update_user_meta( $user_id, 'sendforce_conflict_dismissed', $dismissed );
 		}
 
-		$active_plugins = (array) get_option( 'active_plugins', array() );
-		if ( is_multisite() ) {
-			$network_active = array_keys( (array) get_site_option( 'active_sitewide_plugins', array() ) );
-			$active_plugins = array_merge( $active_plugins, $network_active );
-		}
-
 		$now       = time();
 		$conflicts = array();
-		foreach ( $this->conflicting_plugins as $plugin_file => $plugin_name ) {
-			if ( in_array( $plugin_file, $active_plugins, true ) ) {
-				$slug   = explode( '/', $plugin_file )[0];
-				$expiry = isset( $dismissed[ $slug ] ) ? (int) $dismissed[ $slug ] : 0;
-				if ( $expiry < $now ) {
-					$conflicts[ $slug ] = array(
-						'name'           => $plugin_name,
-						'file'           => $plugin_file,
-						'deactivate_url' => wp_nonce_url(
-							admin_url( 'plugins.php?action=deactivate&plugin=' . rawurlencode( $plugin_file ) . '&plugin_status=all' ),
-							'deactivate-plugin_' . $plugin_file
-						),
-					);
-				}
+		foreach ( $this->get_active_smtp_plugins() as $slug => $info ) {
+			$expiry = isset( $dismissed[ $slug ] ) ? (int) $dismissed[ $slug ] : 0;
+			if ( $expiry < $now ) {
+				$conflicts[ $slug ] = $info;
 			}
 		}
 
@@ -161,24 +237,26 @@ class SendForce_Admin {
 	 * @param string $hook The current admin page hook.
 	 */
 	public function enqueue_conflict_notice_assets( $hook = '' ) {
-		$import_card = 'toplevel_page_sendforce-mail-relay' === $hook
-			&& 'settings' === $this->get_current_tab()
-			&& current_user_can( 'manage_options' )
+		$on_sendforce_page = 'toplevel_page_sendforce-mail-relay' === $hook && current_user_can( 'manage_options' );
+		// The Settings tab's import card and the Setup screen both use this
+		// script; the notice itself now renders only on our own screens.
+		$needs_import_ui = $on_sendforce_page
+			&& in_array( $this->get_current_tab(), array( 'settings', 'setup' ), true )
 			&& ! empty( SendForce_Importer::available_sources() );
-		if ( ! $import_card && empty( $this->get_active_conflicts() ) ) {
+		if ( ! $needs_import_ui && ! ( $on_sendforce_page && $this->get_active_conflicts() ) ) {
 			return;
 		}
 		wp_enqueue_style(
 			'sendforce-conflict-notice',
 			SENDFORCE_PLUGIN_URL . 'assets/css/conflict-notice.css',
 			array(),
-			SENDFORCE_VERSION
+			$this->asset_ver( 'assets/css/conflict-notice.css' )
 		);
 		wp_enqueue_script(
 			'sendforce-conflict-notice',
 			SENDFORCE_PLUGIN_URL . 'assets/js/conflict-notice.js',
 			array(),
-			SENDFORCE_VERSION,
+			$this->asset_ver( 'assets/js/conflict-notice.js' ),
 			true
 		);
 		wp_localize_script(
@@ -268,6 +346,18 @@ class SendForce_Admin {
 	 * Detect active conflicting SMTP plugins and show an admin notice.
 	 */
 	public function show_conflict_notice() {
+		// Only on SendForce's own screens. This warning used to render on every
+		// admin page, which meant someone activating an unrelated plugin met it
+		// on the Plugins list with no context. New installs are walked through
+		// the same information on the Setup screen instead.
+		if ( ! $this->is_sendforce_admin_screen() ) {
+			return;
+		}
+		// The Setup screen already leads with the same plugins, with more
+		// context and the same buttons — showing both would just repeat it.
+		if ( 'setup' === $this->get_current_tab() ) {
+			return;
+		}
 		$conflicts = $this->get_active_conflicts();
 		if ( empty( $conflicts ) ) {
 			return;
@@ -300,10 +390,18 @@ class SendForce_Admin {
 						<?php foreach ( $conflicts as $slug => $info ) : ?>
 						<li>
 							<strong><?php echo esc_html( $info['name'] ); ?></strong>
+							<?php if ( isset( SendForce_Importer::SOURCES[ $slug ] ) && SendForce_Importer::already_imported( $slug ) ) : ?>
+								<span class="sendforce-import-badge is-muted"><?php esc_html_e( 'Imported', 'sendforce-mail-relay' ); ?></span>
+							<?php endif; ?>
 							<span class="sendforce-conflict-actions">
-								<?php if ( isset( SendForce_Importer::SOURCES[ $slug ] ) ) : ?>
-									<button type="button" class="sendforce-conflict-import" data-source="<?php echo esc_attr( $slug ); ?>">
-										<?php esc_html_e( 'Import settings', 'sendforce-mail-relay' ); ?>
+								<?php
+								if ( isset( SendForce_Importer::SOURCES[ $slug ] ) ) :
+									$imported = SendForce_Importer::already_imported( $slug );
+									?>
+									<button type="button" class="sendforce-conflict-import<?php echo $imported ? ' is-secondary' : ''; ?>"
+										data-source="<?php echo esc_attr( $slug ); ?>"
+										data-done-label="<?php esc_attr_e( 'Check again', 'sendforce-mail-relay' ); ?>">
+										<?php echo $imported ? esc_html__( 'Check again', 'sendforce-mail-relay' ) : esc_html__( 'Import settings', 'sendforce-mail-relay' ); ?>
 									</button>
 								<?php endif; ?>
 								<a href="<?php echo esc_url( $info['deactivate_url'] ); ?>" class="sendforce-conflict-deactivate">
@@ -369,6 +467,17 @@ class SendForce_Admin {
 			wp_send_json_error( $result->get_error_message() );
 		}
 		$result['settings_url'] = admin_url( 'admin.php?page=sendforce-mail-relay&tab=settings' );
+
+		// The Setup screen reloads after an import so its steps reflect the new
+		// connection. Stash the outcome so that reload can show it, rendered
+		// server-side rather than rebuilt from strings in JavaScript. Only for
+		// that screen: an import run from the notice or the Settings tab shows
+		// its result inline, and stashing it there would surface a stale banner
+		// the next time the Setup screen happened to be opened.
+		if ( 'setup' === sanitize_key( wp_unslash( $_POST['context'] ?? '' ) ) ) {
+			set_transient( 'sendforce_import_result_' . get_current_user_id(), $result, 2 * MINUTE_IN_SECONDS );
+		}
+
 		wp_send_json_success( $result );
 	}
 
@@ -468,7 +577,7 @@ class SendForce_Admin {
 			'sendforce-welcome-notice',
 			SENDFORCE_PLUGIN_URL . 'assets/js/welcome-notice.js',
 			array(),
-			SENDFORCE_VERSION,
+			$this->asset_ver( 'assets/js/welcome-notice.js' ),
 			true
 		);
 		wp_localize_script(
@@ -677,14 +786,14 @@ class SendForce_Admin {
 				'sendforce-widget',
 				SENDFORCE_PLUGIN_URL . 'assets/js/dashboard-widget.js',
 				array( 'jquery', 'chartjs' ),
-				SENDFORCE_VERSION,
+				$this->asset_ver( 'assets/js/dashboard-widget.js' ),
 				true
 			);
 			wp_enqueue_style(
 				'sendforce-widget',
 				SENDFORCE_PLUGIN_URL . 'assets/css/dashboard-widget.css',
 				array(),
-				SENDFORCE_VERSION
+				$this->asset_ver( 'assets/css/dashboard-widget.css' )
 			);
 			wp_localize_script(
 				'sendforce-widget',
@@ -719,21 +828,21 @@ class SendForce_Admin {
 			'sendforce-custom-select',
 			SENDFORCE_PLUGIN_URL . 'assets/css/custom-select.css',
 			array( 'sendforce-admin' ),
-			SENDFORCE_VERSION
+			$this->asset_ver( 'assets/css/custom-select.css' )
 		);
 
 		wp_enqueue_style(
 			'sendforce-oauth',
 			SENDFORCE_PLUGIN_URL . 'assets/css/oauth.css',
 			array( 'sendforce-admin' ),
-			SENDFORCE_VERSION
+			$this->asset_ver( 'assets/css/oauth.css' )
 		);
 
 		wp_enqueue_script(
 			'sendforce-routing',
 			SENDFORCE_PLUGIN_URL . 'assets/js/routing.js',
 			array( 'jquery', 'sendforce-admin' ),
-			SENDFORCE_VERSION,
+			$this->asset_ver( 'assets/js/routing.js' ),
 			true
 		);
 
@@ -741,7 +850,7 @@ class SendForce_Admin {
 			'sendforce-custom-select',
 			SENDFORCE_PLUGIN_URL . 'assets/js/custom-select.js',
 			array(),
-			SENDFORCE_VERSION,
+			$this->asset_ver( 'assets/js/custom-select.js' ),
 			true
 		);
 
@@ -757,7 +866,7 @@ class SendForce_Admin {
 			'sendforce-admin',
 			SENDFORCE_PLUGIN_URL . 'assets/js/admin.js',
 			array( 'jquery', 'chartjs' ),
-			SENDFORCE_VERSION,
+			$this->asset_ver( 'assets/js/admin.js' ),
 			true
 		);
 

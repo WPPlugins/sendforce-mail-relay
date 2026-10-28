@@ -146,6 +146,50 @@ class SendForce_API_Outlook extends SendForce_API_Mailer {
 			);
 		}
 
+		// Attachments. Graph takes them inline on the message as fileAttachment
+		// resources; without this they are silently dropped — the request still
+		// returns HTTP 202 and the mail arrives without them.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			// sendMail carries attachments in the request body, and Graph caps
+			// that request at 4 MB. Past roughly 3 MB of base64 it answers 413
+			// RequestEntityTooLarge, which reads like a server fault rather than
+			// "this file is too big", so say so plainly instead. Larger files
+			// need a draft message plus an upload session, which this mailer
+			// does not implement.
+			$encoded_bytes = 0;
+			foreach ( $prepared as $file ) {
+				$encoded_bytes += strlen( $file['content_b64'] );
+			}
+			if ( $encoded_bytes > 3 * MB_IN_BYTES ) {
+				$this->last_debug = array(
+					'provider'  => $this->get_name(),
+					'url'       => '(not attempted)',
+					'resp_code' => 0,
+					'resp_body' => sprintf(
+						/* translators: 1: total attachment size, 2: comma-separated file names */
+						__( 'Attachments total %1$s, over the 3 MB that Microsoft 365 accepts in one send: %2$s. Send a download link instead, or use an SMTP connection for this message.', 'sendforce-mail-relay' ),
+						size_format( $encoded_bytes ),
+						implode( ', ', wp_list_pluck( $prepared, 'filename' ) )
+					),
+					'timestamp' => current_time( 'mysql' ),
+				);
+				return false;
+			}
+
+			$email_message['attachments'] = array_map(
+				function ( $file ) {
+					return array(
+						'@odata.type'  => '#microsoft.graph.fileAttachment',
+						'name'         => $file['filename'],
+						'contentType'  => $file['mime'],
+						'contentBytes' => $file['content_b64'],
+					);
+				},
+				$prepared
+			);
+		}
+
 		$body = array(
 			'message'         => $email_message,
 			'saveToSentItems' => true,

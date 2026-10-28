@@ -62,6 +62,22 @@ class SendForce_API_Zoho extends SendForce_API_Mailer {
 			);
 		}
 
+		// Attachments. ZeptoMail takes them base64-encoded on the payload; they
+		// were previously dropped without a word, the send still succeeding.
+		$prepared = $this->prepare_attachments( $attachments );
+		if ( ! empty( $prepared ) ) {
+			$body['attachments'] = array_map(
+				function ( $file ) {
+					return array(
+						'name'      => $file['filename'],
+						'content'   => $file['content_b64'],
+						'mime_type' => $file['mime'],
+					);
+				},
+				$prepared
+			);
+		}
+
 		// Tolerate users pasting the full Authorization header value from
 		// ZeptoMail's docs (e.g. "Zoho-enczapikey wSsVR60o…"). Without this
 		// strip, we'd end up sending "Authorization: Zoho-enczapikey

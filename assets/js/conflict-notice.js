@@ -56,10 +56,11 @@
 		return node;
 	}
 
-	function post( action, source ) {
+	function post( action, source, context ) {
 		var body = 'action=' + encodeURIComponent( action ) +
 			'&nonce=' + encodeURIComponent( data.importNonce || '' ) +
-			'&source=' + encodeURIComponent( source );
+			'&source=' + encodeURIComponent( source ) +
+			'&context=' + encodeURIComponent( context || '' );
 		return fetch( data.ajaxUrl, {
 			method: 'POST',
 			credentials: 'same-origin',
@@ -123,11 +124,28 @@
 	}
 
 	function runImport( panel, source ) {
+		// The Setup screen reloads afterwards and renders the result itself.
+		var onSetup = !! panel.closest( '.sendforce-ob' );
+		// Everywhere else the page stays put, so the trigger has to stop
+		// saying "Import settings" once the import has happened.
+		var row     = panel.closest( 'li' );
+		var trigger = row ? row.querySelector( '.sendforce-conflict-import' ) : null;
 		message( panel, t( 'importing', 'Importing…' ) );
-		post( 'sendforce_import_run', source ).then( function ( res ) {
+		post( 'sendforce_import_run', source, onSetup ? 'setup' : '' ).then( function ( res ) {
 			if ( ! res || ! res.success ) {
 				message( panel, ( res && res.data ) ? String( res.data ) : t( 'failed', 'Import failed.' ), 'sendforce-import-error' );
 				return;
+			}
+			// On the Setup screen the steps above this panel are now out of date
+			// (a connection exists). Reload so they recalculate; the result is
+			// rendered server-side from a transient on the way back in.
+			if ( onSetup ) {
+				window.location.reload();
+				return;
+			}
+			if ( trigger && trigger.getAttribute( 'data-done-label' ) ) {
+				trigger.textContent = trigger.getAttribute( 'data-done-label' );
+				trigger.classList.add( 'is-secondary' );
 			}
 			var r = res.data;
 			panel.textContent = '';

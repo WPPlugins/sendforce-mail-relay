@@ -3,7 +3,7 @@
  * Plugin Name: SendForce Mail Relay
  * Plugin URI:  https://wordpress.org/plugins/sendforce-mail-relay/
  * Description: SMTP and email-API mailer for WordPress, with email logging, queue, retry, smart routing and failure alerts.
- * Version:     1.1.3
+ * Version:     1.2.0
  * Author:      Shipon Karmakar
  * Author URI:  https://profiles.wordpress.org/shiponkarmakar/
  * License:     GPL v2 or later
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Plugin constants.
  */
-define( 'SENDFORCE_VERSION', '1.1.3' );
+define( 'SENDFORCE_VERSION', '1.2.0' );
 define( 'SENDFORCE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SENDFORCE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'SENDFORCE_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -69,10 +69,48 @@ spl_autoload_register( 'sendforce_autoload' );
 /**
  * Plugin activation.
  */
-function sendforce_activate() {
+function sendforce_activate( $network_wide = false ) {
 	SendForce_Activator::activate();
+
+	// Offer the Setup screen once, to the admin who just activated the plugin.
+	// Not on a network activation (that admin is in the network dashboard and
+	// the settings are per site), and not when the site has been set up before,
+	// so reactivating after an update never hijacks the page.
+	if ( $network_wide || is_network_admin() || ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$connections = (array) get_option( 'sendforce_connections', array() );
+	if ( ! empty( $connections ) || get_option( 'sendforce_setup_done' ) ) {
+		return;
+	}
+	set_transient( 'sendforce_setup_redirect_' . get_current_user_id(), 1, 60 );
 }
 register_activation_hook( __FILE__, 'sendforce_activate' );
+
+/**
+ * Send the admin who just activated SendForce to the Setup screen, once.
+ *
+ * WordPress activates several plugins in one request when you use the bulk
+ * action (it adds `activate-multi`); redirecting then would strand the other
+ * activations, so that case is skipped and the transient simply expires.
+ */
+function sendforce_maybe_setup_redirect() {
+	if ( ! is_admin() || wp_doing_ajax() || ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$key = 'sendforce_setup_redirect_' . get_current_user_id();
+	if ( ! get_transient( $key ) ) {
+		return;
+	}
+	delete_transient( $key );
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- reading a core flag, no state change.
+	if ( isset( $_GET['activate-multi'] ) ) {
+		return;
+	}
+	wp_safe_redirect( admin_url( 'admin.php?page=sendforce-mail-relay&tab=setup' ) );
+	exit;
+}
+add_action( 'admin_init', 'sendforce_maybe_setup_redirect' );
 
 /**
  * Plugin deactivation.

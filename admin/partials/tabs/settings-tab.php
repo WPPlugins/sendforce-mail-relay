@@ -522,11 +522,17 @@ $sendforce_connections = array_values(
 			<div class="sendforce-card-body">
 				<ul class="sendforce-conflict-list">
 					<?php foreach ( $sendforce_import_sources as $sendforce_import_slug => $sendforce_import_name ) : ?>
+					<?php $sendforce_import_done = SendForce_Importer::already_imported( $sendforce_import_slug ); ?>
 					<li>
 						<strong><?php echo esc_html( $sendforce_import_name ); ?></strong>
+						<?php if ( $sendforce_import_done ) : ?>
+							<span class="sendforce-import-badge is-muted"><?php esc_html_e( 'Imported', 'sendforce-mail-relay' ); ?></span>
+						<?php endif; ?>
 						<span class="sendforce-conflict-actions">
-							<button type="button" class="sendforce-conflict-import" data-source="<?php echo esc_attr( $sendforce_import_slug ); ?>">
-								<?php esc_html_e( 'Import settings', 'sendforce-mail-relay' ); ?>
+							<button type="button" class="sendforce-conflict-import<?php echo $sendforce_import_done ? ' is-secondary' : ''; ?>"
+								data-source="<?php echo esc_attr( $sendforce_import_slug ); ?>"
+								data-done-label="<?php esc_attr_e( 'Check again', 'sendforce-mail-relay' ); ?>">
+								<?php echo $sendforce_import_done ? esc_html__( 'Check again', 'sendforce-mail-relay' ) : esc_html__( 'Import settings', 'sendforce-mail-relay' ); ?>
 							</button>
 						</span>
 						<div class="sendforce-import-panel" data-source="<?php echo esc_attr( $sendforce_import_slug ); ?>" aria-live="polite" hidden></div>

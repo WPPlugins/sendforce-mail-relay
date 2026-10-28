@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.1
-Stable tag: 1.1.3
+Stable tag: 1.2.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,6 +14,12 @@ Reliable SMTP and email-API delivery for WordPress, with email logging, queue, r
 == Description ==
 
 **SendForce Mail Relay is a free, open-source WordPress SMTP and email-API plugin** that fixes the "WordPress emails not being delivered" problem. Send WooCommerce order emails, Contact Form 7 / WPForms / Gravity Forms submissions, password resets, registration confirmations, and any other `wp_mail()` traffic through Amazon SES, SendGrid, Mailgun, Brevo (Sendinblue), Postmark, Zoho ZeptoMail, Gmail API, Microsoft 365, or any standard SMTP server — with full email logging, queue, retry, and failure alerts.
+
+= Try the live demo =
+
+Launch a full WordPress site with SendForce Mail Relay already set up — no install, nothing to sign up for. It runs in your browser on WordPress Playground, preloaded with two example connections, a Smart Routing rule and a week of email history. Simulation Mode is on, so no email is ever sent.
+
+https://playground.wordpress.net/?blueprint-url=https://wordpress.org/plugins/wp-json/plugins/v1/plugin/sendforce-mail-relay/blueprint.json
 
 = Video overview =
 
@@ -71,7 +77,7 @@ https://youtu.be/dUv4HolX5dk
 * **Failure alerts** — push delivery failures to Telegram, Slack, Discord, Microsoft Teams, Google Chat, Pushover, or any custom webhook.
 * **Sender Identity override** — force every email to use a custom From name and From address site-wide.
 * **Conflict detection** — warns you if another SMTP plugin (WP Mail SMTP, FluentSMTP, Easy WP SMTP, Post SMTP, etc.) is active so you can deactivate it before things break.
-* **Import from WP Mail SMTP and FluentSMTP** — switch in one click: connections, credentials, sender identity, fallback and FluentSMTP's per-sender routing come across, with a preview first and nothing in SendForce overwritten.
+* **Import from WP Mail SMTP, FluentSMTP and Easy WP SMTP** — switch in one click: connections, credentials, sender identity, fallback and FluentSMTP's per-sender routing come across, with a preview first and nothing in SendForce overwritten.
 * **Encrypted credential storage** — SMTP passwords and API keys are encrypted at rest using AES-256-CBC with a dedicated per-site key, so they survive security-key/salt regeneration.
 * **WP-CLI commands** — send test emails, process and inspect the queue, view or clean up the email log, and export system info from the command line. See the FAQ for the full list.
 * **Developer hooks** — `sendforce_before_send`, `sendforce_after_send`, `sendforce_log_entry`, `sendforce_api_request`, `sendforce_api_response` for extending the plugin without forking.
@@ -129,9 +135,9 @@ All plugin data (database tables, settings, and scheduled events) is completely 
 
 If you set a From email in Settings → Sender Identity, every email uses it, on every connection and every Smart Routing rule. If you leave it empty, each email keeps the From address the sending plugin chose (for example WooCommerce's store address); emails that don't set one use your site's admin email. Smart Routing never changes the From — it only picks which connection sends. Gmail and Microsoft 365 API connections always send as the connected account. Your email provider must accept the From you use: most only allow addresses on domains you've verified with them.
 
-= Can I import my settings from WP Mail SMTP or FluentSMTP? =
+= Can I import my settings from WP Mail SMTP, FluentSMTP or Easy WP SMTP? =
 
-Yes. While the other plugin is still active, click **Import settings** — in the notice SendForce shows, or any time under **SendForce → Settings → Import from another plugin** (still there after you dismiss the notice). There is also a WP-CLI command, `wp sendforce import run <source>`, which is handy for staging sites and bulk work. On Multisite you import per site, and if WP Mail SMTP is set to one network-wide configuration, only a network administrator can import it. It previews exactly what will come across, then adds the connections (credentials re-encrypted with SendForce's own key), sender identity and fallback; FluentSMTP's per-sender routing becomes Smart Routing rules. Nothing already in SendForce is overwritten, and importing twice doesn't create duplicates. Gmail and Microsoft 365 API connections need one extra step: click Connect in SendForce to sign in again (Gmail or Outlook over SMTP with an app password imports as-is). Credentials you keep in wp-config.php are not copied into the database — you'll be asked to enter them. Send a test email from SendForce, then deactivate the other plugin.
+Yes. While the other plugin is still active, click **Import settings** — in the notice SendForce shows, or any time under **SendForce → Settings → Import from another plugin** (still there after you dismiss the notice). There is also a WP-CLI command, `wp sendforce import run <source>`, which is handy for staging sites and bulk work. On Multisite you import per site, and if WP Mail SMTP or Easy WP SMTP is set to one network-wide configuration, only a network administrator can import it. It previews exactly what will come across, then adds the connections (credentials re-encrypted with SendForce's own key), sender identity and fallback; FluentSMTP's per-sender routing becomes Smart Routing rules. Nothing already in SendForce is overwritten, and importing twice doesn't create duplicates. Gmail and Microsoft 365 API connections need one extra step: click Connect in SendForce to sign in again (Gmail or Outlook over SMTP with an app password imports as-is). If you used Easy WP SMTP's One-Click Setup, there are no app credentials saved on your site to copy, so SendForce asks you to create your own Google or Microsoft app. Credentials you keep in wp-config.php are not copied into the database — you'll be asked to enter them. Send a test email from SendForce, then deactivate the other plugin.
 
 = Does it support WP-CLI? =
 
@@ -146,7 +152,7 @@ Yes. All commands live under `wp sendforce`:
 * `wp sendforce log count` — count log entries
 * `wp sendforce log delete --before=2026-01-01` — delete old log entries (asks for confirmation)
 * `wp sendforce import list` — show which SMTP plugins can be imported from
-* `wp sendforce import preview wp-mail-smtp` — show what would be imported, without changing anything
+* `wp sendforce import preview easy-wp-smtp` — show what would be imported, without changing anything
 * `wp sendforce import run fluent-smtp` — import it (asks for confirmation; add `--yes` to skip)
 * `wp sendforce sysinfo` — print system info for support tickets
 
@@ -155,6 +161,10 @@ On Multisite, add `--url=` to choose the site. Running `wp sendforce queue proce
 = Does it work on WordPress Multisite? =
 
 Yes. Network Activate the plugin and each site sets itself up on its first visit, including sites created later. Every site is configured separately, with its own connections, sender identity, logs, queue and routing rules; there is no shared network-wide connection yet. When you delete a site, its SendForce data is removed with it. Importing from another SMTP plugin also works per site; if WP Mail SMTP is configured network-wide, only a network administrator can import those settings, since they belong to the whole network. If you use a real server cron instead of WP-Cron, make sure it runs cron for every site, not just the main site, so each site's queue and log cleanup run on time.
+
+= Is there a demo I can try before installing? =
+
+Yes. The [live demo](https://playground.wordpress.net/?blueprint-url=https://wordpress.org/plugins/wp-json/plugins/v1/plugin/sendforce-mail-relay/blueprint.json) runs a real WordPress site in your browser through WordPress Playground, with SendForce already configured. It comes with two sample connections (Amazon SES and Mailgun), a Smart Routing rule and 38 logged emails, so you can explore the dashboard, logs and routing straight away. Simulation Mode is enabled, so nothing is actually sent. The demo runs the version currently published here, and nothing you do in it touches your own site.
 
 = Does this plugin track me or phone home? =
 
@@ -369,9 +379,25 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see [CHANGELOG.md](https://plugins.svn.wordpress.org/sendforce-mail-relay/trunk/CHANGELOG.md) (also bundled with the plugin) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.2.0 =
+* Fixed: Microsoft 365 (Graph API) sent emails without their attachments — the files were accepted and then left out of the message entirely. Thanks to @ydekinder for the detailed report.
+* Fixed: Zoho ZeptoMail dropped attachments in the same way.
+* Fixed: attachments over Microsoft's 3 MB limit now give a clear message naming the files, instead of a confusing server error.
+* New: a Setup screen after activation. Installing SendForce now opens a welcome screen that leads with migration — every SMTP plugin it can import from is listed with "Import settings" and "Deactivate" — followed by the two steps that matter: connect a provider, send a test email.
+* New: the redirect happens once, for the admin who activated the plugin. It is skipped on bulk activation, on network activation, and on any site that already has a connection, so updates and reactivations never hijack your page.
+* Changed: the "another SMTP plugin is active" warning now appears only on SendForce's own screens instead of every page in wp-admin.
+* Changed: once you have imported from another plugin, its row shows an "Imported" badge and the button becomes "Check again", instead of still reading "Import settings".
+* Fixed: uninstall now removes every cache and flag the plugin creates — the dashboard and daily statistics caches, alert throttles and the onboarding records were previously left behind.
+* Fixed: admin scripts and styles are now cache-busted per file, so browsers never serve an outdated copy after the plugin's files change.
+* Fixed: finishing setup now ends on a "You're all set" screen instead of leaving you on the test-email tab, and the feature cards appear once you are done rather than before you start.
+* Fixed: the setup wizard now returns you to itself after you save your first connection, instead of leaving you on the Settings tab with the wizard unfinished.
+* New: once you have a connection, the Setup screen steps aside for good — SendForce opens on the Dashboard instead, including after a reactivation.
+* Fixed: importing from the Setup screen now refreshes it, so the steps and progress reflect the connection you just imported, with a summary of what came across.
+
 = 1.1.3 =
 * New: `wp sendforce import list|preview|run <source>` imports from the command line, with the same preview and confirmation as the admin UI.
-* New: Import from WP Mail SMTP and FluentSMTP, including on Multisite. While either plugin is active, an "Import settings" button (in the conflict notice, and on the Settings tab) previews what will come across, then adds its connections, credentials, sender identity and fallback to SendForce; FluentSMTP per-sender routing becomes Smart Routing rules. Existing SendForce settings are never overwritten and re-importing doesn't create duplicates.
+* Note: if your SparkPost account is on the EU region, the import now tells you SendForce only supports the US region, instead of copying a key that cannot send.
+* New: Import from WP Mail SMTP, FluentSMTP and Easy WP SMTP, including on Multisite. While one of them is active, an "Import settings" button (in the conflict notice, and on the Settings tab) previews what will come across, then adds its connections, credentials, sender identity and fallback to SendForce; FluentSMTP per-sender routing becomes Smart Routing rules. Existing SendForce settings are never overwritten and re-importing doesn't create duplicates.
 * Changed: More of the plugin is translatable — WP-CLI messages, Gmail and Microsoft 365 sign-in errors, and a few remaining admin labels now go through WordPress translation.
 * Changed: The WordPress admin sidebar label is now "SendForce" (was "SF Mail Relay").
 
@@ -556,8 +582,11 @@ For the **complete** release history with full detail on every change, see [CHAN
 
 == Upgrade Notice ==
 
+= 1.2.0 =
+Important for Microsoft 365 and Zoho ZeptoMail users: attachments were accepted and then left out of the sent email. This release fixes that. New installs also get a Setup screen. Your existing settings are unchanged.
+
 = 1.1.3 =
-Adds one-click import from WP Mail SMTP and FluentSMTP. Your existing SendForce settings are not changed.
+Adds one-click import from WP Mail SMTP, FluentSMTP and Easy WP SMTP. Your existing SendForce settings are not changed.
 
 = 1.1.2 =
 Adds full WordPress Multisite support, and API connections now keep the From address set by plugins like WooCommerce. If your provider only accepts specific verified addresses, set one in Settings → Sender Identity before updating.

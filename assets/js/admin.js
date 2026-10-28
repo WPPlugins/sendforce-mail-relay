@@ -13,6 +13,18 @@
 	// falling back to the bundled English text when a key is unavailable.
 	// Trailing arguments replace %s / %d placeholders in order, so plural and
 	// interpolated strings stay translatable.
+	// The Setup screen links here with ?from=setup. These two helpers take the
+	// person back when the step they came to do is finished.
+	function sfCameFromSetup() {
+		return 'setup' === new URLSearchParams( window.location.search ).get( 'from' );
+	}
+
+	function sfSetupResumeUrl() {
+		// `resume` tells the Setup screen this is a deliberate return, so it
+		// renders instead of redirecting to the Dashboard.
+		return 'admin.php?page=sendforce-mail-relay&tab=setup&resume=1';
+	}
+
 	function sfT( key, fallback ) {
 		var str  = ( window.sendForce && sendForce.strings && sendForce.strings[ key ] ) || fallback;
 		var args = Array.prototype.slice.call( arguments, 2 );
@@ -547,6 +559,14 @@
 
 					$notice.addClass( 'success' ).text( sendForce.strings.conn_saved ).show();
 
+					// Came here from the Setup screen? Go back to it so the
+					// wizard can carry on with the test-email step, instead of
+					// leaving the person stranded on Settings.
+					if ( sfCameFromSetup() ) {
+						setTimeout( function() { window.location = sfSetupResumeUrl(); }, 900 );
+						return;
+					}
+
 					// Hide form after brief delay.
 					setTimeout( function() {
 						$( '#sendforce-connection-form-card' ).slideUp( 200 );
@@ -883,6 +903,14 @@
 				}
 
 				$wrap.hide().fadeIn( 200 );
+
+				// Came from the Setup screen and the send worked? Go back so the
+				// wizard can show the finished state. Only on success: a failure
+				// has to stay on screen, since this is where the provider's
+				// error and the SMTP log are shown.
+				if ( response.success && sfCameFromSetup() ) {
+					setTimeout( function() { window.location = sfSetupResumeUrl(); }, 1200 );
+				}
 
 			}).fail( function() {
 				$btn.prop( 'disabled', false );

@@ -42,14 +42,24 @@ function sendforce_uninstall_site() {
 	delete_option( 'sendforce_enc_key_migrated' );
 	delete_option( 'sendforce_routing_enabled' );   // Smart Routing master switch.
 	delete_option( 'sendforce_setup_lock' );        // Per-site setup lock (normally already gone).
+	delete_option( 'sendforce_setup_done' );        // "Setup screen has been shown" flag (1.2.0).
 
 	// Delete transients.
 	delete_transient( 'sendforce_broken_credentials' );
 
-	// Delete per-plugin conflict dismiss transients, and the queue's per-minute
-	// rate-limit counters (sendforce_rl_*; they expire on their own, but their
-	// rows stay until WordPress purges expired transients).
-	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\\_transient\\_smm\\_conflict\\_dismissed\\_%' OR option_name LIKE '\\_transient\\_timeout\\_smm\\_conflict\\_dismissed\\_%' OR option_name LIKE '\\_transient\\_sendforce\\_rl\\_%' OR option_name LIKE '\\_transient\\_timeout\\_sendforce\\_rl\\_%'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	// Sweep every transient this plugin owns, rather than naming them one by
+	// one: the list drifted before (the dashboard-stats, daily-stats and
+	// alert-throttle caches were all left behind). Everything we set is
+	// prefixed `sendforce_`, so one pattern covers current and future keys.
+	// `smm_conflict_dismissed_*` is the pre-rename legacy prefix.
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query(
+		"DELETE FROM {$wpdb->options}
+		 WHERE option_name LIKE '\\_transient\\_sendforce\\_%'
+		    OR option_name LIKE '\\_transient\\_timeout\\_sendforce\\_%'
+		    OR option_name LIKE '\\_transient\\_smm\\_conflict\\_dismissed\\_%'
+		    OR option_name LIKE '\\_transient\\_timeout\\_smm\\_conflict\\_dismissed\\_%'"
+	);
 
 	// Clear scheduled events (new and legacy names).
 	wp_clear_scheduled_hook( 'sendforce_process_queue' );
