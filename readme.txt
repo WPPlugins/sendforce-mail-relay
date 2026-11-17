@@ -4,7 +4,7 @@ Donate link: https://profiles.wordpress.org/shiponkarmakar/
 Tags: email, email log, gmail, outlook, smtp
 Requires at least: 5.9
 Tested up to: 7.1
-Stable tag: 1.2.1
+Stable tag: 1.2.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -111,7 +111,7 @@ Yes. All credentials are encrypted using AES-256-CBC encryption before being sto
 
 = What does the email queue do? =
 
-When enabled, emails are stored in a database queue instead of being sent immediately. A WP-Cron job processes the queue every minute, sending emails in batches; each run stops after about 20 seconds so it stays within typical host PHP time limits. You can also set a "Max emails per minute" on each connection to pace sending for providers with strict rate limits, such as the Gmail API. Failed emails are retried with exponential backoff (5 min → 15 min → 45 min).
+When enabled, emails are stored in a database queue instead of being sent immediately. A WP-Cron job processes the queue every minute by default (you can choose every 1, 5, 10, 15 or 30 minutes in Settings), sending emails in batches; each run stops after about 20 seconds so it stays within typical host PHP time limits. You can also set a "Max emails per minute" on each connection to pace sending for providers with strict rate limits, such as the Gmail API. Failed emails are retried with exponential backoff (5 min → 15 min → 45 min).
 
 Tip: WP-Cron only runs when your site receives visits, so on low-traffic sites the queue can lag. For reliable timing, disable WP-Cron and trigger it from a real server cron job every minute.
 
@@ -379,6 +379,11 @@ We recommend adding a note to your site's privacy policy if you log email conten
 
 For the **complete** release history with full detail on every change, see the [full changelog on GitHub](https://github.com/ShiponKarmakar/SendForce/blob/main/CHANGELOG.md) (also bundled with the plugin as CHANGELOG.md) or open the **What's New** tab inside SendForce in your WordPress admin. The section below is condensed to fit within WordPress.org's 5,000-word changelog limit.
 
+= 1.2.2 =
+* Improved: General Settings are now grouped into Sending, Email Log, Email Queue and Advanced. Each group shows its current state (for example "On · 30 days") so you can find any setting at a glance, and the panel no longer hides its last settings and Save button on smaller screens.
+* New: choose how often the Email Queue sends: every 1, 5, 10, 15 or 30 minutes (Settings → Email Queue → Send Interval). Every minute stays the default. Thanks to @dimalifragis for the suggestion.
+* Fixed: emails from plugins that mark HTML only through WordPress's `wp_mail_content_type` filter, such as Directorist, arrived as plain text showing raw HTML code when the Email Queue was on or an API provider was used. SendForce now decides between HTML and plain text exactly the way WordPress does. Thanks to @dimalifragis for the report.
+
 = 1.2.1 =
 * Fixed: with "Multi-Part Plain Text" turned on, plain-text emails (password resets, notifications, the test email) were delivered as HTML on SMTP and PHP Mail connections. The option now only applies to HTML emails, as intended. Thanks to @dimalifragis for the report.
 * Fixed: a PHP deprecation notice ("Creation of dynamic property WP_PHPMailer::$Exceptions") written to the debug log on every SMTP send on PHP 8.2 and later.
@@ -587,6 +592,9 @@ For the **complete** release history with full detail on every change, see the [
 * Initial release. SMTP with 18 provider presets. HTTP API for 12 providers (SendGrid, Mailgun, SES, Brevo, SparkPost, Postmark, Elastic Email, SMTP2GO, Pepipost, SMTP.com, SocketLabs, Moosend). From name/email override. Email logging with search/filter. Email queue with exponential backoff retry. Email Test page with live SMTP debug. AES-256-CBC encrypted credential storage. Auto log cleanup. Modern admin dashboard with 7-day send chart.
 
 == Upgrade Notice ==
+
+= 1.2.2 =
+Fixes emails from plugins like Directorist showing raw HTML code when the Email Queue is on or an API provider is used. Adds a choice of Email Queue send interval.
 
 = 1.2.1 =
 Fixes plain-text emails arriving as HTML when "Multi-Part Plain Text" is on (SMTP and PHP Mail). Also adds a Simulation Mode badge so a paused site is never silent.
